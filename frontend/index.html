@@ -1208,6 +1208,37 @@
             transform: none;
         }
 
+        /* 历史对话窗口：拖标题栏移动，8 条边 / 4 个角都能拖拽改大小 */
+        #petHistory.hist-custom {
+            max-height: none;
+            max-width: none;
+        }
+
+        #petHistory.dragging { user-select: none; }
+
+        .hist-head {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #petHistory.dragging .hist-head { cursor: grabbing; }
+
+        .hist-resize {
+            position: absolute;
+            z-index: 4;
+            touch-action: none;
+        }
+
+        .hist-resize-n { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+        .hist-resize-s { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+        .hist-resize-e { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+        .hist-resize-w { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+        .hist-resize-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; z-index: 5; }
+        .hist-resize-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; z-index: 5; }
+        .hist-resize-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; z-index: 5; }
+        .hist-resize-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; z-index: 5; }
+
         .hist-head {
             flex: 0 0 auto;
             display: flex;
@@ -1244,6 +1275,8 @@
             min-height: 0;
             overflow-y: auto;
             padding: 14px 14px 16px;
+            /* 右侧留出滚动条的位置，免得和右边缘的缩放手柄打架 */
+            margin-right: 6px;
             display: flex;
             flex-direction: column;
             gap: 10px;
@@ -2044,6 +2077,46 @@
 
         .api-hint { line-height: 1.6; }
 
+        /* 情绪详细参数：选中哪个情绪就编辑哪一套，留空跟随 GPT-SoVITS 默认 */
+        .emotion-tune {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 11px 12px 12px;
+            background-color: rgba(27, 29, 38, 0.025);
+            border: 1px solid rgba(27, 29, 38, 0.07);
+            border-radius: 12px;
+        }
+
+        .emotion-tune-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12.5px;
+            color: var(--ink-2);
+        }
+
+        .emotion-tune-head span { flex: 0 0 auto; }
+
+        .emotion-tune-head select {
+            flex: 1;
+            min-width: 0;
+            padding: 6px 10px;
+            font-family: inherit;
+            font-size: 12.5px;
+            color: var(--ink);
+            background-color: #fff;
+            border: 1px solid rgba(27, 29, 38, 0.1);
+            border-radius: 9px;
+            outline: none;
+        }
+
+        .emotion-tune .model-fetch {
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 10px;
+        }
+
         .api-label {
             display: flex;
             align-items: center;
@@ -2546,7 +2619,9 @@
         .music-handle {
             position: fixed;
             right: 0;
-            top: 50%;
+            /* 页面右侧中段还挂着看板娘工具条（#waifu-tool，高 70、居中），
+               同高会叠在一起，把把手整体上移到工具条上方留出空隙 */
+            top: calc(50% - 86px);
             transform: translateY(-50%);
             width: 26px;
             height: 76px;
@@ -2791,7 +2866,7 @@
             position: fixed;
             left: 16px;
             top: 16px;
-            /* 大窗播放器：左上角起，可拖标题行移动、可拖右下角缩放 */
+            /* 大窗播放器：左上角起，拖标题行移动、八条边 / 四个角都能拖拽缩放 */
             width: min(780px, 64vw);
             height: min(560px, 74vh);
             min-width: 320px;
@@ -2800,9 +2875,8 @@
             max-height: 94vh;
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            resize: both;
-            overflow: hidden auto;
+            /* 滚动交给里面的 .watch-body，面板本身不滚动，缩放手柄才不会跟着滚走 */
+            overflow: hidden;
             /* 层级要低于看板娘和她的气泡：面板再大也不该盖住人和她说的话 */
             z-index: 30;
             padding: 10px;
@@ -2816,6 +2890,34 @@
 
         .watch-panel[hidden] { display: none; }
 
+        .watch-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow: hidden auto;
+        }
+
+        /* 八向缩放：每条边、每个角一条透明热区，压在内容上面 */
+        .watch-resize {
+            position: absolute;
+            z-index: 6;
+            touch-action: none;
+        }
+
+        .watch-resize-n { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+        .watch-resize-s { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+        .watch-resize-e { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+        .watch-resize-w { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+        .watch-resize-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; z-index: 7; }
+        .watch-resize-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; z-index: 7; }
+        .watch-resize-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; z-index: 7; }
+        .watch-resize-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; z-index: 7; }
+
+        .watch-panel:fullscreen .watch-resize { display: none; }
+        .watch-panel.dragging { user-select: none; }
+
         /* 窗口全屏：整块播放面板（画面、字幕、控制条、字幕设置）铺满屏幕 */
         .watch-panel:fullscreen {
             left: 0 !important;
@@ -2827,8 +2929,7 @@
             padding: 12px;
             border: 0;
             border-radius: 0;
-            resize: none;
-            overflow: hidden auto;
+            overflow: hidden;
         }
         .watch-panel:fullscreen .watch-stage {
             min-height: 0;
@@ -3361,6 +3462,9 @@
             <button class="ghost-btn" id="promptBtn" type="button" title="角色提示词" aria-label="角色提示词">
                 <svg aria-hidden="true"><use href="#icon-role"/></svg>
             </button>
+            <button class="ghost-btn" id="voiceSettingBtn" type="button" title="语音合成设置" aria-label="语音合成设置">
+                <svg aria-hidden="true"><use href="#icon-speaker"/></svg>
+            </button>
             <button class="ghost-btn" id="apiBtn" type="button" title="API 设置" aria-label="API 设置">
                 <svg aria-hidden="true"><use href="#icon-api"/></svg>
             </button>
@@ -3456,12 +3560,6 @@
                 <button class="mic-btn" id="micBtn" type="button" title="点一下说话，再点一下结束" aria-label="语音输入">
                     <svg aria-hidden="true"><use href="#icon-mic"/></svg>
                 </button>
-                <button class="mic-btn" id="autoMicBtn" type="button" title="自动接话：一直听着，你说完就自动回复" aria-label="自动接话">
-                    <svg aria-hidden="true"><use href="#icon-speaker"/></svg>
-                </button>
-                <button class="mic-btn" id="watchBtn" type="button" title="和清月一起看视频（本机 mpv）" aria-label="一起看视频">
-                    <svg aria-hidden="true"><use href="#icon-eye"/></svg>
-                </button>
                 <textarea class="composer-input" id="keyword" rows="1" placeholder="和清月说点什么…" autocomplete="off"></textarea>
                 <button class="send-btn" id="sendBtn" type="submit" aria-label="发送消息">
                     <svg class="send-icon" aria-hidden="true"><use href="#icon-send"/></svg>
@@ -3533,7 +3631,7 @@
         <button class="mic-btn" id="petMicBtn" type="button" title="点一下说话，再点一下结束" aria-label="语音输入">
             <svg aria-hidden="true"><use href="#icon-mic"/></svg>
         </button>
-        <button class="mic-btn" id="voiceSettingBtn" type="button" title="语音合成设置" aria-label="语音合成设置">
+        <button class="mic-btn" id="autoMicBtn" type="button" title="自动接话：一直听着，你说完就自动回复" aria-label="自动接话">
             <svg aria-hidden="true"><use href="#icon-speaker"/></svg>
         </button>
         <input class="pet-input" id="petInput" type="text" placeholder="和清月说点什么…" autocomplete="off">
@@ -3823,6 +3921,63 @@
                         <input id="voiceEmotionRoot" type="text" spellcheck="false" autocomplete="off" placeholder="E:\月见八千代（GPT-SoVITS v2 pro plus）\情绪分类">
                     </label>
                     <p class="api-hint memory-tip" id="voiceEmotionTip">每个情绪一个子文件夹，里面的 wav 文件名就是参考文本；关掉「情绪自动切换」就只用上面那条参考音频。</p>
+                    <div class="emotion-tune" id="emotionTune">
+                        <div class="emotion-tune-head">
+                            <span>情绪详细参数</span>
+                            <select id="voiceTuneEmotion" aria-label="选择要配置的情绪"></select>
+                        </div>
+                        <div class="api-pair">
+                            <label class="api-field">
+                                <span>参考音频</span>
+                                <select id="voiceTuneFile"></select>
+                            </label>
+                            <label class="api-field">
+                                <span>参考文本</span>
+                                <input id="voiceTunePrompt" type="text" spellcheck="false" autocomplete="off" placeholder="留空用 wav 文件名">
+                            </label>
+                        </div>
+                        <div class="api-pair">
+                            <label class="api-field">
+                                <span>语速 speed_factor</span>
+                                <input id="voiceTuneSpeed" type="number" step="0.05" min="0.5" max="2.5" placeholder="1.0">
+                            </label>
+                            <label class="api-field">
+                                <span>重复惩罚 repetition_penalty</span>
+                                <input id="voiceTuneRepeat" type="number" step="0.05" min="0.1" max="3" placeholder="1.35">
+                            </label>
+                        </div>
+                        <div class="api-pair">
+                            <label class="api-field">
+                                <span>top_k</span>
+                                <input id="voiceTuneTopK" type="number" step="1" min="1" max="100" placeholder="15">
+                            </label>
+                            <label class="api-field">
+                                <span>top_p</span>
+                                <input id="voiceTuneTopP" type="number" step="0.05" min="0.01" max="1" placeholder="1">
+                            </label>
+                        </div>
+                        <div class="api-pair">
+                            <label class="api-field">
+                                <span>temperature</span>
+                                <input id="voiceTuneTemp" type="number" step="0.05" min="0.01" max="2" placeholder="1">
+                            </label>
+                            <label class="api-field">
+                                <span>段间隔 fragment_interval</span>
+                                <input id="voiceTuneGap" type="number" step="0.05" min="0" max="2" placeholder="0.3">
+                            </label>
+                        </div>
+                        <div class="api-pair">
+                            <label class="api-field">
+                                <span>随机种子 seed</span>
+                                <input id="voiceTuneSeed" type="number" step="1" min="-1" placeholder="-1（每次随机）">
+                            </label>
+                            <label class="api-field">
+                                <span>&nbsp;</span>
+                                <button class="model-fetch" id="voiceTuneTest" type="button">试听这个情绪</button>
+                            </label>
+                        </div>
+                        <p class="api-hint memory-tip" id="voiceTuneTip">只对上面选中的情绪生效，留空 = 用 GPT-SoVITS 默认值；改完先点保存，再试听。</p>
+                    </div>
                     <label class="api-field">
                         <span>识别地址（本地识别服务）</span>
                         <input id="voiceAsrUrl" type="text" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:9881">
@@ -3912,6 +4067,8 @@
 
     <!-- 一起看视频：画面是本机 mpv 的实时截图，陪聊/总结都基于当前画面 -->
     <aside class="watch-panel" id="watchPanel" hidden>
+        <!-- 面板内容单独一层滚动：面板本身 overflow:hidden，八向缩放手柄才不会被滚走 -->
+        <div class="watch-body" id="watchBody">
         <div class="watch-head">
             <span class="watch-title" id="watchTitle">一起看视频</span>
             <button class="watch-close" id="watchFull" type="button" title="画面铺满窗口" aria-label="画面铺满窗口">⛶</button>
@@ -3978,6 +4135,7 @@
             </div>
         <p class="watch-hint">本地文件或 http(s) 链接都能播：mp4 / m4v / webm / ogv 直接实时播放；HEVC、10bit、avi、flv、rmvb 等浏览器解不了的编码会自动让桥接实时转码（需要装 ffmpeg），实在不行点「mpv」用本机播放器。</p>
         <div class="watch-files" id="watchFiles" hidden></div>
+        </div>
     </aside>
     <!-- 音乐控制台：点右边的小把手，整块从窗口边缘滑出来 -->
     <button class="music-handle" id="musicHandle" type="button" title="音乐控制台" aria-label="音乐控制台">♪</button>
@@ -4192,6 +4350,28 @@
     const voiceDefaultEmotion = document.getElementById('voiceDefaultEmotion');
     const voiceEmotionTip = document.getElementById('voiceEmotionTip');
     const voiceStreamMode = document.getElementById('voiceStreamMode');
+    const voiceTuneEmotion = document.getElementById('voiceTuneEmotion');
+    const voiceTuneFile = document.getElementById('voiceTuneFile');
+    const voiceTunePrompt = document.getElementById('voiceTunePrompt');
+    const voiceTuneSpeed = document.getElementById('voiceTuneSpeed');
+    const voiceTuneTopK = document.getElementById('voiceTuneTopK');
+    const voiceTuneTopP = document.getElementById('voiceTuneTopP');
+    const voiceTuneTemp = document.getElementById('voiceTuneTemp');
+    const voiceTuneRepeat = document.getElementById('voiceTuneRepeat');
+    const voiceTuneGap = document.getElementById('voiceTuneGap');
+    const voiceTuneSeed = document.getElementById('voiceTuneSeed');
+    const voiceTuneTest = document.getElementById('voiceTuneTest');
+    /** 情绪参数输入框和配置字段的对应关系 */
+    const TUNE_INPUTS = [
+        ['promptText', voiceTunePrompt],
+        ['speedFactor', voiceTuneSpeed],
+        ['topK', voiceTuneTopK],
+        ['topP', voiceTuneTopP],
+        ['temperature', voiceTuneTemp],
+        ['repetitionPenalty', voiceTuneRepeat],
+        ['fragmentInterval', voiceTuneGap],
+        ['seed', voiceTuneSeed]
+    ];
     const micBtn = document.getElementById('micBtn');
     const voiceSettingBtn = document.getElementById('voiceSettingBtn');
     const petMicBtn = document.getElementById('petMicBtn');
@@ -4780,8 +4960,60 @@
     function emptyVoice() {
         return {
             ttsUrl: '', asrUrl: '', ttsRoot: '', refAudio: '', promptText: '', promptLang: 'zh', textLang: 'zh', asrLang: 'zh',
-            emotionEnabled: '', emotionRoot: '', defaultEmotion: '', streamMode: ''
+            emotionEnabled: '', emotionRoot: '', defaultEmotion: '', streamMode: '', emotionParams: {}
         };
+    }
+
+    /** 情绪名 → 参数：前端里数值一律存成字符串（空串 = 不覆盖，保存时再转数字） */
+    function normalizeEmotionParams(raw) {
+        const out = {};
+        if (!raw || typeof raw !== 'object') return out;
+        const numText = v => (typeof v === 'number' && Number.isFinite(v)
+            ? String(v)
+            : (typeof v === 'string' ? v.trim() : ''));
+        for (const [name, item] of Object.entries(raw)) {
+            if (!name || !item || typeof item !== 'object') continue;
+            out[name] = {
+                file: typeof item.file === 'string' ? item.file : '',
+                promptText: typeof item.promptText === 'string' ? item.promptText : '',
+                speedFactor: numText(item.speedFactor),
+                topK: numText(item.topK),
+                topP: numText(item.topP),
+                temperature: numText(item.temperature),
+                repetitionPenalty: numText(item.repetitionPenalty),
+                fragmentInterval: numText(item.fragmentInterval),
+                seed: numText(item.seed)
+            };
+        }
+        return out;
+    }
+
+    /** 保存时把输入框里的字符串收成后端要的形态：空串 → null，一项都没填的情绪不传 */
+    function emotionParamsPayload() {
+        const out = {};
+        for (const [name, item] of Object.entries(voiceConfig.emotionParams || {})) {
+            const num = value => {
+                const text = String(value == null ? '' : value).trim();
+                if (text === '') return null;
+                const parsed = Number(text);
+                return Number.isFinite(parsed) ? parsed : null;
+            };
+            const clean = {
+                file: (item.file || '').trim(),
+                promptText: (item.promptText || '').trim(),
+                speedFactor: num(item.speedFactor),
+                topK: num(item.topK),
+                topP: num(item.topP),
+                temperature: num(item.temperature),
+                repetitionPenalty: num(item.repetitionPenalty),
+                fragmentInterval: num(item.fragmentInterval),
+                seed: num(item.seed)
+            };
+            const filled = clean.file !== '' || clean.promptText !== ''
+                || Object.entries(clean).some(([key, value]) => key !== 'file' && key !== 'promptText' && value !== null);
+            if (filled) out[name] = clean;
+        }
+        return out;
     }
 
     /** 三个新字段的取值约定：emotionEnabled 空串=跟随默认；后端也可能回布尔，统一成三态字符串 */
@@ -4806,7 +5038,8 @@
             emotionEnabled: triState(source.emotionEnabled),
             emotionRoot: pick('emotionRoot', ''),
             defaultEmotion: pick('defaultEmotion', ''),
-            streamMode: triState(source.streamMode)
+            streamMode: triState(source.streamMode),
+            emotionParams: normalizeEmotionParams(source.emotionParams)
         };
     }
 
@@ -4929,8 +5162,97 @@
             emotionEnabled: voiceEmotionEnabled.value,
             emotionRoot: voiceEmotionRoot.value.trim(),
             defaultEmotion: voiceDefaultEmotion.value.trim(),
-            streamMode: voiceStreamMode.value
+            streamMode: voiceStreamMode.value,
+            emotionParams: voiceConfig.emotionParams || {}
         };
+    }
+
+    /** 最近一次扫到的情绪素材：情绪名 → wav 列表，详细参数编辑器按它出下拉 */
+    let voiceEmotionMaterial = {};
+
+    /** 某个情绪有没有配过详细参数（任意一项非空就算） */
+    function hasTune(name) {
+        const item = (voiceConfig.emotionParams || {})[name];
+        if (!item) return false;
+        return Object.values(item).some(value => String(value == null ? '' : value).trim() !== '');
+    }
+
+    /** 当前选中的情绪参数对象；没有就建一份空白的 */
+    function tuneOf(name) {
+        if (!voiceConfig.emotionParams) voiceConfig.emotionParams = {};
+        if (!voiceConfig.emotionParams[name]) {
+            voiceConfig.emotionParams[name] = {
+                file: '', promptText: '', speedFactor: '', topK: '', topP: '',
+                temperature: '', repetitionPenalty: '', fragmentInterval: '', seed: ''
+            };
+        }
+        return voiceConfig.emotionParams[name];
+    }
+
+    /** 刷新情绪下拉里每项的「已配置」标记 */
+    function refreshTuneLabels() {
+        for (const option of voiceTuneEmotion.options) {
+            if (!option.value) continue;
+            option.textContent = hasTune(option.value) ? option.value + ' · 已配置' : option.value;
+        }
+    }
+
+    /** 情绪详细参数：情绪下拉 + 选中情绪的各个输入框 */
+    function renderTuneEditor() {
+        const names = Object.keys(voiceEmotionMaterial);
+        const previous = voiceTuneEmotion.value;
+        voiceTuneEmotion.textContent = '';
+        if (!names.length) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = '（还没发现情绪）';
+            voiceTuneEmotion.appendChild(option);
+            voiceTuneEmotion.disabled = true;
+        } else {
+            voiceTuneEmotion.disabled = false;
+            for (const name of names) {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = hasTune(name) ? name + ' · 已配置' : name;
+                voiceTuneEmotion.appendChild(option);
+            }
+            voiceTuneEmotion.value = names.includes(previous) ? previous : names[0];
+        }
+        const name = voiceTuneEmotion.value;
+        const files = voiceEmotionMaterial[name] || [];
+        const tune = name ? tuneOf(name) : null;
+        voiceTuneFile.textContent = '';
+        const auto = document.createElement('option');
+        auto.value = '';
+        auto.textContent = files.length ? '默认（' + files[0] + '）' : '默认（第一条）';
+        voiceTuneFile.appendChild(auto);
+        for (const file of files) {
+            const option = document.createElement('option');
+            option.value = file;
+            option.textContent = file;
+            voiceTuneFile.appendChild(option);
+        }
+        // 配过但目录里已经没这条 wav 了，也留一个选项，免得保存时被悄悄清掉
+        if (tune && tune.file && !files.includes(tune.file)) {
+            const kept = document.createElement('option');
+            kept.value = tune.file;
+            kept.textContent = tune.file + '（目录里没有）';
+            voiceTuneFile.appendChild(kept);
+        }
+        voiceTuneFile.value = tune ? tune.file : '';
+        voiceTuneFile.disabled = !tune;
+        for (const [key, el] of TUNE_INPUTS) {
+            el.value = tune ? (tune[key] || '') : '';
+            el.disabled = !tune;
+        }
+    }
+
+    /** 改哪个字段就往当前情绪的参数里写哪个字段 */
+    function onTuneInput(key, el) {
+        const name = voiceTuneEmotion.value;
+        if (!name) return;
+        tuneOf(name)[key] = el.value;
+        refreshTuneLabels();
     }
 
     /** 情绪素材清单：提示已发现几个情绪，并把情绪名挂到默认情绪的候选列表上 */
@@ -4940,6 +5262,7 @@
             if (!res.ok) throw new Error(await errorText(res));
             const data = await res.json();
             const emotions = data.emotions || {};
+            voiceEmotionMaterial = emotions;
             const names = Object.keys(emotions);
             // 默认情绪改成下拉：先放「跟随默认」，再按目录里扫到的情绪补选项
             const current = voiceConfig.defaultEmotion || '';
@@ -4971,13 +5294,16 @@
             } else {
                 voiceEmotionTip.textContent = '在「' + root + '」里没找到 wav；每个情绪要单独一层文件夹，文件名就是参考文本。';
             }
+            renderTuneEditor();
         } catch (err) {
+            voiceEmotionMaterial = {};
             voiceDefaultEmotion.textContent = '';
             const only = document.createElement('option');
             only.value = '';
             only.textContent = '跟随默认';
             voiceDefaultEmotion.appendChild(only);
             voiceEmotionTip.textContent = '情绪素材读取失败：' + err.message;
+            renderTuneEditor();
         }
     }
 
@@ -5150,7 +5476,7 @@
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ voice: voiceConfig })
+                body: JSON.stringify({ voice: { ...voiceConfig, emotionParams: emotionParamsPayload() } })
             });
             if (!res.ok) throw new Error(await errorText(res));
             const data = await res.json();
@@ -6267,6 +6593,164 @@
         }
         histList.scrollTop = histList.scrollHeight;
     }
+
+    /* 历史对话窗口：拖标题栏移动，8 条边 / 4 个角都能改大小，位置尺寸记在本地 */
+    (function setupHistoryWindow() {
+        const RECT_KEY = 'qingyueHistRect';
+        const MIN_W = 220;
+        const MIN_H = 120;
+        const head = petHistory.querySelector('.hist-head');
+        if (!head) return;
+
+        const clampPos = (x, y, w, h) => ({
+            x: Math.min(Math.max(x, 64 - w), window.innerWidth - 64),
+            y: Math.min(Math.max(y, 0), window.innerHeight - 40)
+        });
+
+        function save() {
+            if (!petHistory.classList.contains('show')) return;
+            const rect = petHistory.getBoundingClientRect();
+            try {
+                localStorage.setItem(RECT_KEY, JSON.stringify({
+                    x: Math.round(rect.left),
+                    y: Math.round(rect.top),
+                    w: Math.round(rect.width),
+                    h: Math.round(rect.height)
+                }));
+            } catch (err) {
+                // 隐私模式下写不了就算了
+            }
+        }
+
+        /** 把默认的 right/bottom 布局冻结成 left/top/width/height，之后拖动缩放都改这四个值 */
+        function freeze() {
+            if (petHistory.classList.contains('hist-custom')) return;
+            const rect = petHistory.getBoundingClientRect();
+            petHistory.classList.add('hist-custom');
+            petHistory.style.left = rect.left + 'px';
+            petHistory.style.top = rect.top + 'px';
+            petHistory.style.width = rect.width + 'px';
+            petHistory.style.height = rect.height + 'px';
+            petHistory.style.right = 'auto';
+            petHistory.style.bottom = 'auto';
+        }
+
+        // 拖动/缩放都用 window 上的 move/up 跟踪：不依赖指针捕获，鼠标划出热区也继续跟着走
+        let op = null;
+
+        function onMove(event) {
+            if (!op) return;
+            if (op.kind === 'move') {
+                const p = clampPos(event.clientX - op.dx, event.clientY - op.dy, petHistory.offsetWidth, petHistory.offsetHeight);
+                petHistory.style.left = p.x + 'px';
+                petHistory.style.top = p.y + 'px';
+                return;
+            }
+            const dx = event.clientX - op.sx;
+            const dy = event.clientY - op.sy;
+            let left = op.left;
+            let top = op.top;
+            let w = op.w;
+            let h = op.h;
+            if (op.dir.includes('e')) w = Math.max(MIN_W, op.w + dx);
+            if (op.dir.includes('s')) h = Math.max(MIN_H, op.h + dy);
+            if (op.dir.includes('w')) {
+                w = Math.max(MIN_W, op.w - dx);
+                left = op.left + op.w - w;
+            }
+            if (op.dir.includes('n')) {
+                h = Math.max(MIN_H, op.h - dy);
+                top = op.top + op.h - h;
+            }
+            petHistory.style.left = left + 'px';
+            petHistory.style.top = top + 'px';
+            petHistory.style.width = w + 'px';
+            petHistory.style.height = h + 'px';
+        }
+
+        function end() {
+            if (!op) return;
+            op = null;
+            petHistory.classList.remove('dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            save();
+        }
+
+        function begin() {
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', end);
+            window.addEventListener('pointercancel', end);
+        }
+
+        // 拖标题栏移动（关闭按钮等控件上不触发）
+        head.addEventListener('pointerdown', event => {
+            if (event.button !== 0) return;
+            if (event.target.closest('button, input')) return;
+            event.preventDefault();
+            freeze();
+            const rect = petHistory.getBoundingClientRect();
+            op = { kind: 'move', dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+            petHistory.classList.add('dragging');
+            begin();
+        });
+
+        // 八向缩放：每个边缘和角落各一条透明热区
+        ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(dir => {
+            const handle = document.createElement('div');
+            handle.className = 'hist-resize hist-resize-' + dir;
+            petHistory.appendChild(handle);
+
+            handle.addEventListener('pointerdown', event => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                freeze();
+                const rect = petHistory.getBoundingClientRect();
+                op = {
+                    kind: 'resize',
+                    dir,
+                    sx: event.clientX,
+                    sy: event.clientY,
+                    left: rect.left,
+                    top: rect.top,
+                    w: rect.width,
+                    h: rect.height
+                };
+                petHistory.classList.add('dragging');
+                begin();
+            });
+        });
+
+        // 窗口变小时别把它留在屏幕外
+        window.addEventListener('resize', () => {
+            if (!petHistory.classList.contains('hist-custom')) return;
+            const rect = petHistory.getBoundingClientRect();
+            const p = clampPos(rect.left, rect.top, rect.width, rect.height);
+            petHistory.style.left = p.x + 'px';
+            petHistory.style.top = p.y + 'px';
+        });
+
+        // 恢复上次的位置尺寸
+        try {
+            const rect = JSON.parse(localStorage.getItem(RECT_KEY) || 'null');
+            if (rect && typeof rect.x === 'number') {
+                const w = Math.max(MIN_W, rect.w || 0);
+                const h = Math.max(MIN_H, rect.h || 0);
+                const p = clampPos(rect.x, rect.y, w, h);
+                petHistory.classList.add('hist-custom');
+                petHistory.style.left = p.x + 'px';
+                petHistory.style.top = p.y + 'px';
+                petHistory.style.width = w + 'px';
+                petHistory.style.height = h + 'px';
+                petHistory.style.right = 'auto';
+                petHistory.style.bottom = 'auto';
+            }
+        } catch (err) {
+            // 存的东西坏了就用默认位置
+        }
+    })();
 
     /* ---------------- 定时任务 ---------------- */
 
@@ -7693,19 +8177,20 @@
         }
     }
 
-    /** 「试听一句」：先用当前保存的配置合成，听得到就说明链路通了 */
-    async function testVoice() {
+    /** 「试听一句」：先用当前保存的配置合成，听得到就说明链路通了；传了 emotion 就按那个情绪的参数合成 */
+    async function testVoice(emotion) {
         stopSpeech();
-        voiceHint.textContent = '正在合成…';
+        const label = emotion ? '「' + emotion + '」' : '';
+        voiceHint.textContent = '正在合成' + label + '…';
         const say = '你好呀，我是清月。';
         const seq = speechSeq;
         if (streamModeOn() && canStreamSpeech()) {
-            const played = await speakStreaming(say, '', seq, () => {
-                voiceHint.textContent = '正在流式播放…';
+            const played = await speakStreaming(say, emotion || '', seq, () => {
+                voiceHint.textContent = '正在流式播放' + label + '…';
             });
             if (played) {
                 if (seq === speechSeq) {
-                    voiceHint.textContent = '正在流式播放…听不到的话看看 GPT-SoVITS 是不是开着。';
+                    voiceHint.textContent = '正在流式播放' + label + '…听不到的话看看 GPT-SoVITS 是不是开着。';
                 }
                 return;
             }
@@ -7716,7 +8201,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ text: say, emotion: '' })
+                body: JSON.stringify({ text: say, emotion: emotion || '' })
             });
             if (!res.ok) throw new Error(await errorText(res));
             const blob = await res.blob();
@@ -7724,7 +8209,7 @@
             const audio = new Audio(url);
             audio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
             await audio.play();
-            voiceHint.textContent = '能听到吗？听不到的话看看 GPT-SoVITS 是不是开着。';
+            voiceHint.textContent = '能听到' + label + '吗？听不到的话看看 GPT-SoVITS 是不是开着。';
         } catch (err) {
             voiceHint.textContent = '试听失败：' + err.message;
         }
@@ -8067,7 +8552,7 @@
                 return;
             }
             if (event.target.closest
-                && event.target.closest('#waifu-tool, #waifu-toggle, #waifu-tips, #petBubble, #waifu-handle')) {
+                && event.target.closest('#waifu-tool, #waifu-toggle, #waifu-tips, #petBubble, #waifu-handle, #petHistory, #petForm, #corner, .modal, .shot-menu, #musicPanel, #musicHandle')) {
                 return;
             }
             const canvas = waifu.querySelector('#live2d');
@@ -10068,7 +10553,7 @@
 
     apiReset.addEventListener('click', () => {
         if (apiKind === 'voice') {
-            voiceConfig = { ...voiceDefaults };
+            voiceConfig = { ...voiceDefaults, emotionParams: normalizeEmotionParams(voiceDefaults.emotionParams) };
             renderApiTab();
             apiTip.textContent = '已填入默认值，点保存后生效';
             return;
@@ -10082,7 +10567,16 @@
 
     apiSave.addEventListener('click', saveApiConfig);
     apiFetchModels.addEventListener('click', fetchModels);
-    voiceTest.addEventListener('click', testVoice);
+    voiceTest.addEventListener('click', () => testVoice(''));
+    voiceTuneTest.addEventListener('click', () => {
+        const emotion = voiceTuneEmotion.value;
+        testVoice(emotion || '');
+    });
+    voiceTuneEmotion.addEventListener('change', renderTuneEditor);
+    voiceTuneFile.addEventListener('change', () => onTuneInput('file', voiceTuneFile));
+    for (const [key, el] of TUNE_INPUTS) {
+        el.addEventListener('input', () => onTuneInput(key, el));
+    }
     voiceSwitchModel.addEventListener('click', switchVoiceModel);
     voiceStartService.addEventListener('click', startVoiceService);
     modelCaret.addEventListener('click', () => {
@@ -11392,12 +11886,15 @@
     // 窗口全屏时记下原来的位置尺寸，退出时还原
     let watchFullSaved = null;
 
-    // 面板拖动 / 缩放：拖标题行移动，右下角拖动改大小；位置和尺寸记在 localStorage
+    // 面板拖动 / 缩放：拖标题行移动，八条边 / 四个角都能拖拽改大小；位置和尺寸记在 localStorage
     (function setupWatchPanelDrag() {
         const RECT_KEY = 'qingyueWatchRect6';
+        const MIN_W = 320;
+        const MIN_H = 240;
         const head = watchPanel.querySelector('.watch-head');
         if (!head) return;
-        let drag = null;
+        // 拖动 / 缩放统一用 window 上的 move/up 跟踪：不依赖指针捕获，鼠标划出热区也继续跟着走
+        let op = null;
         const save = () => {
             if (watchPanel.hidden || !watchPanel.offsetWidth) return;
             // 全屏时的尺寸是屏幕大小，别记成窗口尺寸
@@ -11414,34 +11911,96 @@
                 // 隐私模式下写不了就算了
             }
         };
-        head.addEventListener('pointerdown', event => {
-            if (event.target.closest('button, input')) return;
-            const rect = watchPanel.getBoundingClientRect();
-            drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-            head.setPointerCapture(event.pointerId);
-            watchPanel.classList.add('dragging');
-        });
-        head.addEventListener('pointermove', event => {
-            if (!drag) return;
-            const w = watchPanel.offsetWidth;
-            const h = watchPanel.offsetHeight;
-            // 允许拖到边上，但至少留 64px 在屏内好抓回来
-            const x = Math.min(Math.max(event.clientX - drag.dx, 64 - w), window.innerWidth - 64);
-            const y = Math.min(Math.max(event.clientY - drag.dy, 0), window.innerHeight - 40);
-            watchPanel.style.left = x + 'px';
-            watchPanel.style.top = y + 'px';
-        });
-        const stopDrag = () => {
-            if (!drag) return;
-            drag = null;
+        function onMove(event) {
+            if (!op) return;
+            if (op.kind === 'move') {
+                const w = watchPanel.offsetWidth;
+                const h = watchPanel.offsetHeight;
+                // 允许拖到边上，但至少留 64px 在屏内好抓回来
+                const x = Math.min(Math.max(event.clientX - op.dx, 64 - w), window.innerWidth - 64);
+                const y = Math.min(Math.max(event.clientY - op.dy, 0), window.innerHeight - 40);
+                watchPanel.style.left = x + 'px';
+                watchPanel.style.top = y + 'px';
+                return;
+            }
+            const maxW = window.innerWidth * 0.94;
+            const maxH = window.innerHeight * 0.94;
+            const dx = event.clientX - op.sx;
+            const dy = event.clientY - op.sy;
+            let left = op.left;
+            let top = op.top;
+            let w = op.w;
+            let h = op.h;
+            if (op.dir.includes('e')) w = Math.min(maxW, Math.max(MIN_W, op.w + dx));
+            if (op.dir.includes('s')) h = Math.min(maxH, Math.max(MIN_H, op.h + dy));
+            if (op.dir.includes('w')) {
+                w = Math.min(maxW, Math.max(MIN_W, op.w - dx));
+                left = op.left + op.w - w;
+            }
+            if (op.dir.includes('n')) {
+                h = Math.min(maxH, Math.max(MIN_H, op.h - dy));
+                top = op.top + op.h - h;
+                // 上边缘不能拉出屏幕顶部：到头就把高度收在底边为止
+                if (top < 0) {
+                    top = 0;
+                    h = op.top + op.h;
+                }
+            }
+            watchPanel.style.left = left + 'px';
+            watchPanel.style.top = top + 'px';
+            watchPanel.style.width = w + 'px';
+            watchPanel.style.height = h + 'px';
+        }
+        function end() {
+            if (!op) return;
+            op = null;
             watchPanel.classList.remove('dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
             save();
-        };
-        head.addEventListener('pointerup', stopDrag);
-        head.addEventListener('pointercancel', stopDrag);
-        // 右下角拖动改尺寸时也记下来
+        }
+        function begin() {
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', end);
+            window.addEventListener('pointercancel', end);
+        }
+        head.addEventListener('pointerdown', event => {
+            if (event.button !== 0) return;
+            if (event.target.closest('button, input')) return;
+            event.preventDefault();
+            const rect = watchPanel.getBoundingClientRect();
+            op = { kind: 'move', dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+            watchPanel.classList.add('dragging');
+            begin();
+        });
+        // 八向缩放：每条边和每个角各一条透明热区
+        ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(dir => {
+            const handle = document.createElement('div');
+            handle.className = 'watch-resize watch-resize-' + dir;
+            watchPanel.appendChild(handle);
+            handle.addEventListener('pointerdown', event => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const rect = watchPanel.getBoundingClientRect();
+                op = {
+                    kind: 'resize',
+                    dir,
+                    sx: event.clientX,
+                    sy: event.clientY,
+                    left: rect.left,
+                    top: rect.top,
+                    w: rect.width,
+                    h: rect.height
+                };
+                watchPanel.classList.add('dragging');
+                begin();
+            });
+        });
+        // 缩放改尺寸时也记下来（拖动/缩放过程中不记，松手时 end() 统一存）
         if (window.ResizeObserver) {
-            new ResizeObserver(() => { if (!drag) save(); }).observe(watchPanel);
+            new ResizeObserver(() => { if (!op) save(); }).observe(watchPanel);
         }
         try {
             const rect = JSON.parse(localStorage.getItem(RECT_KEY) || 'null');
@@ -11681,8 +12240,8 @@
         }
     }
 
-    /** 眼睛按钮：工作对话的输入框和「和清月对话」的输入条共用同一个面板 */
-    const watchToggleBtns = ['watchBtn', 'petWatchBtn']
+    /** 眼睛按钮：和清月对话输入条上的入口（工作对话不再放这个按钮） */
+    const watchToggleBtns = ['petWatchBtn']
         .map(id => document.getElementById(id))
         .filter(Boolean);
     const toggleWatchPanel = () => {
@@ -11902,10 +12461,16 @@
             }
             const text = await transcribeAudio(audio);
             if (!text || !text.trim()) return;
-            if (busy[state.mode]) return;   // 她还在回答前面那句，别插队
-            input.value = text;
-            if (typeof autoResize === 'function') autoResize();
-            form.requestSubmit();
+            const mode = state.mode;
+            if (busy[mode]) return;   // 她还在回答前面那句，别插队
+            if (mode === 'pet') {
+                petInput.value = text;
+                petForm.requestSubmit();
+            } else {
+                input.value = text;
+                if (typeof autoResize === 'function') autoResize();
+                form.requestSubmit();
+            }
         } catch (err) {
             voiceNotice('识别失败：' + (err && err.message ? err.message : '未知错误'));
         } finally {
@@ -12105,6 +12670,6 @@
         try { localStorage.setItem(MUSIC_VOLUME_KEY, musicVolumeEl.value); } catch (err) { /* 忽略 */ }
     });
     </script>
-    <script src="./live2d/autoload.js?v=101"></script>
+    <script src="./live2d/autoload.js?v=108"></script>
 </body>
 </html>

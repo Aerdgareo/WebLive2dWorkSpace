@@ -42,7 +42,8 @@ public class VoiceService {
     }
 
     /** 选完参考音频、截好句子的那份参数，整段合成和流式合成共用 */
-    private record Plan(String say, String refAudio, String promptText, String emotion) {
+    private record Plan(String say, String refAudio, String promptText, String emotion,
+                        VoiceConfigService.EmotionParams tune) {
     }
 
     /** 一次最多读这么多字，太长的一句话截断，免得合成等太久 */
@@ -143,14 +144,26 @@ public class VoiceService {
         String refAudio = voice.refAudio();
         String promptText = voice.promptText();
         String usedEmotion = "";
+        VoiceConfigService.EmotionParams tune = VoiceConfigService.EmotionParams.EMPTY;
         if (voice.emotionOn() && !voice.emotionRoot().isBlank()) {
             Map<String, List<String>> material = emotionService.scan(voice.emotionRoot());
             String picked = pick(voice, say, emotion, material);
             if (!picked.isBlank()) {
-                String file = material.get(picked).get(0);
+                List<String> files = material.get(picked);
+                // 这个情绪配了详细参数就用它：挑哪条 wav、参考文本、语速和采样参数
+                VoiceConfigService.EmotionParams configured = voice.emotionParams().get(picked);
+                if (configured != null) {
+                    tune = configured;
+                }
+                String file = files.get(0);
+                if (!tune.file().isBlank() && files.contains(tune.file())) {
+                    file = tune.file();
+                }
                 refAudio = Path.of(voice.emotionRoot().trim(), picked, file).toString();
-                // 没有配套 txt，wav 文件名本身就是参考文本
-                promptText = file.substring(0, file.length() - ".wav".length());
+                // 没有配套 txt：wav 文件名本身就是参考文本；情绪参数里填了参考文本就用填的
+                promptText = !tune.promptText().isBlank()
+                        ? tune.promptText()
+                        : file.substring(0, file.length() - ".wav".length());
                 usedEmotion = picked;
             }
         }
@@ -161,7 +174,7 @@ public class VoiceService {
         if (say.length() > MAX_TTS_CHARS) {
             say = shorten(say);
         }
-        return new Plan(say, refAudio, promptText, usedEmotion);
+        return new Plan(say, refAudio, promptText, usedEmotion, tune);
     }
 
     /** 拼 /tts 的地址；streamingMode 传 "false" 是整段，"2" 是流式（3 更快但音质更低） */
@@ -175,6 +188,31 @@ public class VoiceService {
                 .append("&streaming_mode=").append(streamingMode);
         if (!plan.promptText().isBlank()) {
             url.append("&prompt_text=").append(encode(plan.promptText()));
+        }
+        // 情绪自己的详细参数：填了哪项传哪项，没填的留给 GPT-SoVITS 的默认值
+        VoiceConfigService.EmotionParams tune = plan.tune();
+        if (tune != null) {
+            if (tune.speedFactor() != null) {
+                url.append("&speed_factor=").append(tune.speedFactor());
+            }
+            if (tune.topK() != null) {
+                url.append("&top_k=").append(tune.topK());
+            }
+            if (tune.topP() != null) {
+                url.append("&top_p=").append(tune.topP());
+            }
+            if (tune.temperature() != null) {
+                url.append("&temperature=").append(tune.temperature());
+            }
+            if (tune.repetitionPenalty() != null) {
+                url.append("&repetition_penalty=").append(tune.repetitionPenalty());
+            }
+            if (tune.fragmentInterval() != null) {
+                url.append("&fragment_interval=").append(tune.fragmentInterval());
+            }
+            if (tune.seed() != null) {
+                url.append("&seed=").append(tune.seed());
+            }
         }
         return url.toString();
     }
