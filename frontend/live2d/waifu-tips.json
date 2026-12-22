@@ -1,0 +1,36 @@
+{
+  "message": {
+    "default": ["在呢，想聊点什么？", "嗯？我在听~"],
+    "console": "想见我？就在页面左下角呀~",
+    "copy": "复制成功，别把我忘啦",
+    "visibilitychange": "你终于回来啦",
+    "changeSuccess": "换好啦，好看吗？",
+    "changeFail": "这个好像不太行……",
+    "photo": "拍好啦，记得保存哦",
+    "goodbye": "那我先睡一会儿，想我就喊我",
+    "hitokoto": "今天也要开开心心的",
+    "welcome": "我是清月，住在这儿陪你聊天的小家伙",
+    "referrer": "原来是 {referrer} 来的呀",
+    "hoverBody": ["别挠我痒痒~", "嘿嘿，好痒"],
+    "tapBody": []
+  },
+  "time": [
+    { "hour": "0-5", "text": "这么晚还不睡呀？" },
+    { "hour": "6-11", "text": "早上好呀~" },
+    { "hour": "12-17", "text": "下午好，要不要休息一下？" },
+    { "hour": "18-23", "text": "晚上好呀~" }
+  ],
+  "mouseover": [
+    {
+      "selector": "#live2d",
+      "text": ["我是清月，点我试试？", "想聊天的话，右下角输入框在等你"]
+    },
+    {
+      "selector": ".send-btn",
+      "text": ["想和我说什么呀？", "按这里就能发给我啦"]
+    }
+  ],
+  "click": [],
+  "seasons": [],
+  "models": []
+}

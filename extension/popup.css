@@ -1,0 +1,77 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    width: 260px;
+    margin: 0;
+    padding: 14px 16px 12px;
+    font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    color: #23252f;
+    background: #fbfafc;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 14px;
+    letter-spacing: .3px;
+}
+
+header p {
+    margin: 4px 0 12px;
+    font-size: 12px;
+    color: #7b8093;
+}
+
+.switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(27, 29, 38, .08);
+    border-radius: 10px;
+    background: #fff;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.switch input {
+    width: 15px;
+    height: 15px;
+    accent-color: #c9455f;
+}
+
+.action {
+    width: 100%;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(201, 69, 95, .28);
+    border-radius: 10px;
+    background: rgba(201, 69, 95, .08);
+    color: #a92f49;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.action:hover {
+    background: rgba(201, 69, 95, .16);
+}
+
+.status {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: #7b8093;
+}
+
+.open {
+    display: block;
+    font-size: 11.5px;
+    color: #a92f49;
+    text-decoration: none;
+}
+
+.open:hover {
+    text-decoration: underline;
+}

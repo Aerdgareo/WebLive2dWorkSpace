@@ -1,0 +1,40 @@
+# 构建产物（由源码生成，不入库）
+backend/target/
+*.jar
+*.class
+
+# 依赖与缓存
+node_modules/
+.mvn/wrapper/maven-wrapper.jar
+
+# 临时文件、日志、调试产物
+.tmp/
+*.log
+hs_err_pid*.log
+
+# 本机运行的临时数据（截图、截帧、状态文件等）
+voice/__pycache__/
+__pycache__/
+*.pyc
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 浏览器调试配置
+chrome-profile*/
+
+# 本地配置与密钥（任何情况下都不入库）
+*.local
+.env
+api-config.json
+credentials.json
+
+# 打包与压缩产物
+*.zip
+*.7z
+*.rar

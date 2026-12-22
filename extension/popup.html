@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>清月 · 网页看板娘</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <header>
+        <h1>清月 · 网页看板娘</h1>
+        <p>在任意网页右下角挂上她</p>
+    </header>
+
+    <label class="switch">
+        <input type="checkbox" id="enabled">
+        <span>在其他网页显示清月</span>
+    </label>
+
+    <button class="action" id="toggleHere" type="button">在这个网页显示 / 隐藏</button>
+
+    <p class="status" id="status">正在检查后端…</p>
+
+    <a class="open" id="openPet" href="#" target="_blank" rel="noopener">打开清月完整页面</a>
+
+    <script src="popup.js"></script>
+</body>
+</html>

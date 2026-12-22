@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的库 · 清月</title>
+<link rel="stylesheet" href="./live2d/waifu.css">
+<style>
+    :root {
+        --bg: #f6f5f8;
+        --panel: #ffffff;
+        --line: #e8e6ee;
+        --ink: #22242c;
+        --ink-2: #5d6270;
+        --ink-3: #9aa0ae;
+        --accent: #c94369;
+        --accent-soft: #fdeef3;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+        overflow: hidden;
+    }
+
+    .top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 20px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+        flex-shrink: 0;
+    }
+
+    .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+
+    .brand small {
+        display: block;
+        margin-top: 2px;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--ink-3);
+    }
+
+    #search {
+        flex: 1;
+        max-width: 320px;
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #faf9fc;
+        font-size: 13px;
+        outline: none;
+    }
+
+    #search:focus { border-color: #cfcbd9; background: #fff; }
+
+    .ghost {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink-2);
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .ghost:hover { border-color: #d7d3e0; color: var(--ink); }
+
+    .stat { margin-left: auto; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+
+    main { flex: 1; display: flex; min-height: 0; }
+
+    .list {
+        width: 340px;
+        flex-shrink: 0;
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+        overflow-y: auto;
+        padding: 10px;
+    }
+
+    .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 10px;
+        border-radius: 10px;
+    }
+
+    .item:hover { background: #f7f6fa; }
+    .item.active { background: var(--accent-soft); }
+
+    .meta { flex: 1; min-width: 0; cursor: pointer; }
+
+    .name {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dir {
+        display: block;
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--ink-3);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mini {
+        flex-shrink: 0;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink-2);
+        font-size: 12px;
+        padding: 5px 9px;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .mini:hover { border-color: var(--accent); color: var(--accent); }
+    .mini.danger:hover { border-color: #c0392b; color: #c0392b; }
+
+    .empty {
+        padding: 24px 12px;
+        color: var(--ink-3);
+        font-size: 13px;
+        text-align: center;
+        line-height: 1.8;
+    }
+
+    .stage { flex: 1; position: relative; padding: 40px 48px; overflow: hidden; }
+
+    .hint { max-width: 480px; }
+    .hint h1 { margin: 0 0 10px; font-size: 20px; }
+    .hint p { margin: 6px 0; color: var(--ink-2); font-size: 13px; line-height: 1.7; }
+    .hint code {
+        padding: 1px 5px;
+        background: #f1f0f5;
+        border-radius: 5px;
+        font-size: 12px;
+    }
+    .hint .muted { color: var(--ink-3); font-size: 12px; }
+
+    .status {
+        position: absolute;
+        left: 48px;
+        bottom: 24px;
+        font-size: 12px;
+        color: var(--ink-2);
+        background: rgba(255, 255, 255, .92);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 12px;
+        max-width: 520px;
+        line-height: 1.6;
+        display: none;
+        word-break: break-all;
+    }
+
+    .status.show { display: block; }
+    .status.error { color: #b3392b; border-color: rgba(179, 57, 43, .3); }
+    .status.ok { color: #1f7a4c; border-color: rgba(31, 122, 76, .25); }
+
+    #dropOverlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 99;
+        pointer-events: none;
+        background: rgba(201, 67, 105, .10);
+        border: 4px dashed rgba(201, 67, 105, .45);
+        font-size: 22px;
+        font-weight: 600;
+        color: #a63a5c;
+    }
+
+    #dropOverlay.show { display: flex; }
+
+    #waifu {
+        left: auto;
+        right: 24px;
+        bottom: 0;
+        z-index: 2;
+    }
+
+    /* 预览画布的基准边长，缩放时按它算真实尺寸（改成真尺寸重绘，比 transform 拉伸清晰） */
+    #live2d { width: 430px; height: 430px; }
+
+    /* 这个页面只做模型预览，不要台词气泡 */
+    #waifu-tips {
+        display: none !important;
+    }
+
+    /* ===== 分类折叠 ===== */
+    .group { margin-bottom: 2px; }
+
+    .group-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 7px 8px;
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-2);
+        text-align: left;
+        background: none;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .group-head:hover { background: #f7f6fa; }
+
+    .chevron {
+        flex: 0 0 12px;
+        width: 12px;
+        font-size: 9px;
+        color: var(--ink-3);
+        transition: transform .15s;
+    }
+
+    .group.open > .group-head .chevron { transform: rotate(90deg); }
+
+    .group-name {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .group-count {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--ink-3);
+    }
+
+    .group-body { display: none; padding-left: 12px; }
+    .group.open > .group-body { display: block; }
+
+    /* ===== 模型加载提示 ===== */
+    .model-loading {
+        position: fixed;
+        left: 58%;
+        top: 50%;
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 18px;
+        font-size: 13px;
+        color: var(--ink-2);
+        background: rgba(255, 255, 255, .94);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 18px 36px -22px rgba(20, 22, 30, .55);
+        transform: translate(-50%, -50%);
+    }
+
+    .model-loading[hidden] { display: none; }
+
+    .spinner {
+        width: 15px;
+        height: 15px;
+        border: 2px solid rgba(201, 67, 105, .2);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="model-loading" id="modelLoading" hidden><span class="spinner"></span><span id="modelLoadingText">正在加载模型…</span></div>
+<header class="top">
+    <div class="brand">我的库<small>清月页面里可直接切换的模型</small></div>
+    <input id="search" type="search" placeholder="搜索模型名…" autocomplete="off">
+    <button class="ghost" id="refresh" type="button">刷新</button>
+    <span class="stat" id="stat"></span>
+</header>
+<main>
+    <aside class="list" id="list"></aside>
+    <section class="stage">
+        <div class="hint">
+            <h1>拖进来，就能用</h1>
+            <p>把模型文件夹直接拖进本页，文件会复制到 <code>frontend/live2d/models/model/</code> 并自动写进 <code>model_list.json</code>，刷新清月页面后点「换模型」就能看到。</p>
+            <p>一次可以拖多个模型文件夹，也可以拖「模型浏览器」导出的整个文件夹。</p>
+            <p>点击左侧模型可以在这里预览；「移出」会同时删除磁盘上的模型文件。</p>
+            <p>预览时滚轮可缩放模型，按住模型能拖到任意位置，双击复位。</p>
+            <p class="muted" id="rootInfo"></p>
+        </div>
+        <div class="status" id="status"></div>
+    </section>
+</main>
+<div id="dropOverlay">松开鼠标，导入到我的库</div>
+
+<script type="module">
+    // 页面通常由后端托管（同源）；如果由静态服务器（5500）打开，就走 8080 接口
+    const API_BASE = location.port === '5500' ? 'http://127.0.0.1:8080' : '';
+
+    const params = new URLSearchParams(location.search);
+    const wantedIndex = Number(params.get('m') ?? -1);
+
+    const listEl = document.getElementById('list');
+    const statEl = document.getElementById('stat');
+    const statusEl = document.getElementById('status');
+    const searchEl = document.getElementById('search');
+    const rootInfoEl = document.getElementById('rootInfo');
+
+    let allItems = [];      // [{ index, name }]
+    let activeIndex = wantedIndex;
+    let busy = false;
+
+    function setStatus(text, kind = '') {
+        if (!text) {
+            statusEl.classList.remove('show', 'error', 'ok');
+            return;
+        }
+        statusEl.textContent = text;
+        statusEl.classList.add('show');
+        statusEl.classList.toggle('error', kind === 'error');
+        statusEl.classList.toggle('ok', kind === 'ok');
+    }
+
+    async function fetchJson(url, options) {
+        const res = await fetch(url, options);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+    }
+
+    async function loadList() {
+        listEl.innerHTML = '';
+        setStatus('正在读取我的库…');
+        try {
+            const data = await fetchJson(API_BASE + '/library/project');
+            allItems = (data.items || []).map((item, index) => ({ index, name: item.name, exists: item.exists }));
+            rootInfoEl.textContent = '我的库目录：' + data.dir;
+            statEl.textContent = '共 ' + allItems.length + ' 个模型';
+            render();
+            setStatus('');
+        } catch (err) {
+            statEl.textContent = '';
+            setStatus('加载失败：' + err.message + '（确认后端 8080 正在运行）', 'error');
+        }
+    }
+
+    const COLLAPSE_KEY = 'qingyueLibraryCollapse';
+
+    function collapsedSet() {
+        try {
+            return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]'));
+        } catch (e) {
+            return new Set();
+        }
+    }
+
+    /** 一个模型行（分类里的一层叶子） */
+    function modelRow(item, label) {
+        const row = document.createElement('div');
+        row.className = 'item' + (item.index === activeIndex ? ' active' : '');
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = label || item.name;
+        const dir = document.createElement('span');
+        dir.className = 'dir';
+        dir.textContent = 'model/' + item.name;
+        meta.appendChild(name);
+        meta.appendChild(dir);
+        meta.addEventListener('click', () => preview(item));
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'mini danger';
+        remove.textContent = '移出';
+        remove.addEventListener('click', () => removeModel(item, remove));
+
+        row.appendChild(meta);
+        row.appendChild(remove);
+        return row;
+    }
+
+    function countModels(node) {
+        let total = node.items.length;
+        for (const child of node.children.values()) {
+            total += countModels(child);
+        }
+        return total;
+    }
+
+    function renderNode(node, parent, path, collapsed, activeName) {
+        // 当前预览的模型所在的分类强制展开，保证能看到高亮那一行
+        const forceOpen = childPath => activeName && activeName.startsWith(childPath + '/');
+
+        for (const child of node.children.values()) {
+            const childPath = path ? path + '/' + child.name : child.name;
+            const open = !collapsed.has(childPath) || forceOpen(childPath);
+
+            const box = document.createElement('div');
+            box.className = 'group' + (open ? ' open' : '');
+
+            const head = document.createElement('button');
+            head.type = 'button';
+            head.className = 'group-head';
+            head.title = childPath;
+            const chevron = document.createElement('span');
+            chevron.className = 'chevron';
+            chevron.textContent = '▶';
+            const label = document.createElement('span');
+            label.className = 'group-name';
+            label.textContent = child.name;
+            const count = document.createElement('span');
+            count.className = 'group-count';
+            count.textContent = String(countModels(child));
+            head.append(chevron, label, count);
+            head.addEventListener('click', () => {
+                const set = collapsedSet();
+                if (set.has(childPath)) {
+                    set.delete(childPath);
+                } else {
+                    set.add(childPath);
+                }
+                try {
+                    localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...set]));
+                } catch (e) {
+                    // 记录失败不影响使用
+                }
+                render();
+            });
+
+            const body = document.createElement('div');
+            body.className = 'group-body';
+            renderNode(child, body, childPath, collapsed, activeName);
+            for (const leaf of child.items) {
+                body.appendChild(modelRow(leaf.item, leaf.label));
+            }
+
+            box.append(head, body);
+            parent.appendChild(box);
+        }
+
+        for (const leaf of node.items) {
+            parent.appendChild(modelRow(leaf.item, leaf.label));
+        }
+    }
+
+    function appendEmpty(text) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = text;
+        empty.style.whiteSpace = 'pre-line';
+        listEl.appendChild(empty);
+    }
+
+    function render() {
+        const keyword = searchEl.value.trim().toLowerCase();
+        listEl.innerHTML = '';
+
+        if (keyword) {
+            const hits = allItems.filter(item => item.name.toLowerCase().includes(keyword));
+            if (!hits.length) {
+                appendEmpty('没有匹配的模型');
+                return;
+            }
+            // 搜索结果直接平铺，命中在哪一目了然
+            hits.forEach(item => listEl.appendChild(modelRow(item)));
+            return;
+        }
+
+        if (!allItems.length) {
+            appendEmpty('我的库还是空的\n把模型文件夹拖进页面即可导入');
+            return;
+        }
+
+        // 模型名里带斜杠就当成分类，例如 少女前线/95式
+        const root = { children: new Map(), items: [] };
+        for (const item of allItems) {
+            const parts = item.name.split('/').filter(Boolean);
+            let node = root;
+            for (const part of parts.slice(0, -1)) {
+                if (!node.children.has(part)) {
+                    node.children.set(part, { name: part, children: new Map(), items: [] });
+                }
+                node = node.children.get(part);
+            }
+            node.items.push({
+                item,
+                label: parts.length ? parts[parts.length - 1] : item.name
+            });
+        }
+
+        const activeName = activeIndex >= 0 && activeIndex < allItems.length
+            ? allItems[activeIndex].name
+            : '';
+        renderNode(root, listEl, '', collapsedSet(), activeName);
+    }
+
+    function preview(item) {
+        const next = new URL(location.href);
+        next.searchParams.set('m', String(item.index));
+        location.href = next.toString();
+    }
+
+    async function removeModel(item, button) {
+        if (!confirm('从我的库移除「' + item.name + '」？\n磁盘上的模型文件也会被删除。')) {
+            return;
+        }
+        button.disabled = true;
+        try {
+            const data = await fetchJson(API_BASE + '/library/remove', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: item.name })
+            });
+            setStatus(data.message || (data.ok ? '已移除' : '移除失败'), data.ok ? 'ok' : 'error');
+            if (data.ok) {
+                activeIndex = -1;
+                await loadList();
+            }
+        } catch (err) {
+            setStatus('移除失败：' + err.message, 'error');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    /* ---------------- 拖入导入 ---------------- */
+
+    function readAllEntries(reader) {
+        return new Promise((resolve, reject) => {
+            const all = [];
+            const next = () => reader.readEntries(batch => {
+                if (!batch.length) {
+                    resolve(all);
+                    return;
+                }
+                all.push(...batch);
+                next();
+            }, reject);
+            next();
+        });
+    }
+
+    async function walkEntry(entry, prefix, out) {
+        if (entry.isFile) {
+            const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+            out.push({ rel: prefix + entry.name, file });
+            return;
+        }
+        if (entry.isDirectory) {
+            const children = await readAllEntries(entry.createReader());
+            for (const child of children) {
+                await walkEntry(child, prefix + entry.name + '/', out);
+            }
+        }
+    }
+
+    /** 按 .model3.json / .model.json 的位置切分出一个个模型目录 */
+    function groupModels(files) {
+        const settingRe = /\.(model3|model)\.json$/i;
+        const groups = new Map();
+
+        for (const item of files) {
+            if (!settingRe.test(item.rel)) {
+                continue;
+            }
+            const slash = item.rel.lastIndexOf('/');
+            const dirRel = slash >= 0 ? item.rel.slice(0, slash) : '';
+            if (!groups.has(dirRel)) {
+                const parts = dirRel.split('/').filter(Boolean);
+                const name = parts.length ? parts[parts.length - 1] : '拖入模型-' + Date.now();
+                groups.set(dirRel, { dirRel, name, files: [] });
+            }
+        }
+
+        for (const group of groups.values()) {
+            for (const item of files) {
+                if (!group.dirRel) {
+                    if (item.rel.indexOf('/') < 0) {
+                        group.files.push({ rel: item.rel, file: item.file });
+                    }
+                    continue;
+                }
+                if (item.rel === group.dirRel) {
+                    group.files.push({ rel: item.file.name, file: item.file });
+                } else if (item.rel.startsWith(group.dirRel + '/')) {
+                    group.files.push({ rel: item.rel.slice(group.dirRel.length + 1), file: item.file });
+                }
+            }
+        }
+
+        return [...groups.values()]
+            .filter(group => group.files.length)
+            .sort((a, b) => a.dirRel.localeCompare(b.dirRel));
+    }
+
+    function uniqueName(base, used) {
+        let name = base;
+        let n = 2;
+        while (used.has(name.toLowerCase())) {
+            name = base + '-' + n++;
+        }
+        used.add(name.toLowerCase());
+        return name;
+    }
+
+    async function importDropped(dataTransfer) {
+        if (busy) {
+            return;
+        }
+        const entries = [];
+        for (const item of dataTransfer.items) {
+            const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+            if (entry) {
+                entries.push(entry);
+            }
+        }
+        if (!entries.length) {
+            setStatus('没有识别到文件夹或文件', 'error');
+            return;
+        }
+
+        busy = true;
+        try {
+            setStatus('正在读取拖入的内容…');
+            const files = [];
+            for (const entry of entries) {
+                await walkEntry(entry, '', files);
+            }
+            const groups = groupModels(files);
+            if (!groups.length) {
+                setStatus('这些文件里没有找到 .model3.json / .model.json，不是有效的 Live2D 模型', 'error');
+                return;
+            }
+
+            const used = new Set(allItems.map(item => item.name.toLowerCase()));
+            const total = groups.length;
+            let index = 0;
+
+            for (const group of groups) {
+                index++;
+                const name = uniqueName(group.name, used);
+                let done = 0;
+                for (const item of group.files) {
+                    const form = new FormData();
+                    form.append('model', name);
+                    form.append('path', item.rel);
+                    form.append('file', item.file);
+                    const data = await fetchJson(API_BASE + '/library/upload-model', { method: 'POST', body: form });
+                    if (!data.ok) {
+                        throw new Error(data.message || '上传失败：' + item.rel);
+                    }
+                    done++;
+                    if (done % 5 === 0 || done === group.files.length) {
+                        setStatus('（' + index + '/' + total + '）' + name + '：' + done + ' / ' + group.files.length + ' 个文件…');
+                    }
+                }
+                const reg = await fetchJson(API_BASE + '/library/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                if (!reg.ok) {
+                    throw new Error(reg.message || '登记失败：' + name);
+                }
+            }
+
+            setStatus('已导入 ' + total + ' 个模型到我的库，刷新清月页面后「换模型」即可看到', 'ok');
+            await loadList();
+            setStatus('已导入 ' + total + ' 个模型到我的库，刷新清月页面后「换模型」即可看到', 'ok');
+        } catch (err) {
+            setStatus('导入失败：' + err.message, 'error');
+        } finally {
+            busy = false;
+        }
+    }
+
+    /* ---------------- 预览 ---------------- */
+
+    function loadScript(src) {
+        return new Promise((resolve, reject) => {
+            const el = document.createElement('script');
+            el.type = 'module';
+            el.src = src;
+            el.onload = resolve;
+            el.onerror = reject;
+            document.head.appendChild(el);
+        });
+    }
+
+    /**
+     * 让 Live2D 渲染器按至少 2 倍像素密度画：渲染器拿 window.devicePixelRatio 算画布像素，
+     * 显示器只有 125% 缩放时画布像素≈显示像素，预览放大后线条就糊。这里把读到的比例提到 2，
+     * 画布多画一倍像素，再由浏览器缩回显示尺寸，边缘就清楚多了。
+     */
+    function boostCanvasPixelRatio() {
+        try {
+            const real = window.devicePixelRatio || 1;
+            if (real >= 2) {
+                return;
+            }
+            Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 });
+        } catch (e) {
+            // 改不了就算了，只是清晰度差一点
+        }
+    }
+
+    /**
+     * 插件构造时会优先读 localStorage 里记住的 modelId（清月页面最后用的那个），
+     * 这里临时指向要预览的模型，等模型真正挂上再还原，避免预览总是显示旧模型。
+     */
+    function initWidgetFor(index, options) {
+        let previous = null;
+        try {
+            previous = localStorage.getItem('modelId');
+            localStorage.setItem('modelId', String(Math.max(0, index)));
+        } catch (e) {
+            previous = null;
+        }
+        window.initWidget(options);
+
+        let restored = false;
+        const restore = () => {
+            if (restored) {
+                return;
+            }
+            restored = true;
+            try {
+                if (previous === null) {
+                    localStorage.removeItem('modelId');
+                } else {
+                    localStorage.setItem('modelId', previous);
+                }
+            } catch (e) {
+                // 还原失败不影响预览
+            }
+        };
+        waitForWaifu().then(restore, restore);
+        // 模型加载失败时也要还原，别把清月页面的选择改掉
+        setTimeout(restore, 15000);
+    }
+
+    async function bootWidget(index) {
+        showModelLoading('正在加载模型…');
+        // 画布提到 2 倍像素密度再初始化，预览才不会发糊
+        boostCanvasPixelRatio();
+        try {
+            await loadScript('./live2d/waifu-tips.js');
+            if (typeof window.initWidget !== 'function') {
+                throw new Error('initWidget 未加载');
+            }
+            initWidgetFor(index, {
+                waifuPath: './live2d/waifu-tips.json',
+                cdnPath: './live2d/models/',
+                modelId: Math.max(0, index),
+                cubism2Path: './live2d/live2d.min.js',
+                cubism5Path: './live2d/core/live2dcubismcore-5.min.js',
+                // 这个页面只做预览：不给「关闭」「拍照」这些工具，只留脚本加的刷新按钮
+                tools: [],
+                drag: false,
+                logLevel: 'warn'
+            });
+            const waifu = await waitForWaifu();
+            hideModelLoading();
+            if (waifu) {
+                setupPreviewFit(waifu);
+                setupPreviewControls(waifu);
+            }
+            waitForReloadTool();
+        } catch (err) {
+            hideModelLoading();
+            setStatus('预览加载失败：' + err.message, 'error');
+        }
+    }
+
+    /** 模型显示不正常时重新加载，不用刷新整个页面 */
+    function reloadModel() {
+        ['waifu', 'waifu-tips', 'waifu-tool', 'waifu-toggle'].forEach(id => {
+            const node = document.getElementById(id);
+            if (node) {
+                node.remove();
+            }
+        });
+        if (typeof window.initWidget !== 'function') {
+            location.reload();
+            return;
+        }
+        showModelLoading('正在加载模型…');
+        initWidgetFor(activeIndex, {
+            waifuPath: './live2d/waifu-tips.json',
+            cdnPath: './live2d/models/',
+            modelId: Math.max(0, activeIndex),
+            cubism2Path: './live2d/live2d.min.js',
+            cubism5Path: './live2d/core/live2dcubismcore-5.min.js',
+            // 只留刷新按钮，和首次加载保持一致
+            tools: [],
+            drag: false,
+            logLevel: 'warn'
+        });
+        waitForWaifu().then(waifu => {
+            hideModelLoading();
+            if (waifu) {
+                setupPreviewFit(waifu);
+                setupPreviewControls(waifu);
+            }
+            waitForReloadTool();
+        });
+    }
+
+    /* ---------------- 看板娘工具条上的「刷新模型」 ---------------- */
+
+    function setupReloadTool() {
+        const tool = document.getElementById('waifu-tool');
+        if (!tool || document.getElementById('waifu-tool-reload')) return;
+        const btn = document.createElement('span');
+        btn.id = 'waifu-tool-reload';
+        btn.title = '刷新模型';
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="25" height="25">'
+            + '<path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>';
+        btn.addEventListener('click', event => {
+            event.stopPropagation();
+            reloadModel();
+        });
+        tool.appendChild(btn);
+    }
+
+    function waitForReloadTool() {
+        let tries = 0;
+        const timer = setInterval(() => {
+            setupReloadTool();
+            // 去掉插件自带的「隐藏看板娘」把手
+            const toggle = document.getElementById('waifu-toggle');
+            if (toggle) {
+                toggle.remove();
+            }
+            if (document.getElementById('waifu-tool-reload') || ++tries > 150) {
+                clearInterval(timer);
+            }
+        }, 100);
+    }
+
+    /* ---------------- 加载提示 / 缩放拖动 ---------------- */
+    function showModelLoading(text) {
+        const box = document.getElementById('modelLoading');
+        const label = document.getElementById('modelLoadingText');
+        if (label && text) {
+            label.textContent = text;
+        }
+        if (box) {
+            box.hidden = false;
+        }
+    }
+
+    function hideModelLoading() {
+        const box = document.getElementById('modelLoading');
+        if (box) {
+            box.hidden = true;
+        }
+    }
+
+    /** 等模型真正渲染出来（看板娘被加上 waifu-active 才算加载完成） */
+    function waitForWaifu() {
+        return new Promise(resolve => {
+            const started = Date.now();
+            const timer = setInterval(() => {
+                const waifu = document.getElementById('waifu');
+                if (waifu && (waifu.classList.contains('waifu-active')
+                    || waifu.classList.contains('waifu-hidden'))) {
+                    clearInterval(timer);
+                    resolve(waifu);
+                } else if (Date.now() - started > 60000) {
+                    clearInterval(timer);
+                    resolve(waifu || null);
+                }
+            }, 120);
+        });
+    }
+
+    /* ============ 预览显示方式和主页面保持一致：先量内容，再铺满画布、底边对齐 ============ */
+
+    /** 贴合后内容占画布的比例 */
+    const PREVIEW_FILL_RATIO = 0.94;
+
+    /** 找当前模型的矩阵（cubism2 / cubism5 都兼容） */
+    function previewFitTarget() {
+        try {
+            const modern = window.__qingyueL2D;
+            if (modern && modern._subdelegates && modern._subdelegates.getSize() > 0) {
+                const manager = modern._subdelegates.at(0).getLive2DManager();
+                const model = manager && manager._models && manager._models.at(0);
+                if (model && model._modelMatrix && model._model) {
+                    return {
+                        matrix: model._modelMatrix,
+                        canvasWidth: model._model.getCanvasWidth(),
+                        canvasHeight: model._model.getCanvasHeight(),
+                        legacy: false
+                    };
+                }
+            }
+            const legacyApp = window.__qingyueL2D2;
+            const legacy = legacyApp && legacyApp.live2DMgr && legacyApp.live2DMgr.getModel
+                ? legacyApp.live2DMgr.getModel()
+                : null;
+            if (legacy && legacy.live2DModel && typeof legacy.getModelMatrix === 'function') {
+                const matrix = legacy.getModelMatrix();
+                if (matrix) {
+                    return {
+                        matrix,
+                        canvasWidth: legacy.live2DModel.getCanvasWidth(),
+                        canvasHeight: legacy.live2DModel.getCanvasHeight(),
+                        legacy: true
+                    };
+                }
+            }
+        } catch (err) {
+            // 还没准备好
+        }
+        return null;
+    }
+
+    /** 把 WebGL 画布缩到 maxSize 画进 2D 画布再读像素；读不到（还没画出来）返回 null */
+    function samplePreviewPixels(canvas, maxSize) {
+        const bufferWidth = canvas.width;
+        const bufferHeight = canvas.height;
+        if (!bufferWidth || !bufferHeight) return null;
+        const step = Math.max(1, Math.ceil(Math.max(bufferWidth, bufferHeight) / maxSize));
+        const width = Math.max(1, Math.round(bufferWidth / step));
+        const height = Math.max(1, Math.round(bufferHeight / step));
+        const probe = samplePreviewPixels.probe
+            || (samplePreviewPixels.probe = document.createElement('canvas'));
+        if (probe.width !== width) probe.width = width;
+        if (probe.height !== height) probe.height = height;
+        const ctx = probe.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(canvas, 0, 0, width, height);
+        try {
+            return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+        } catch (err) {
+            return null;
+        }
+    }
+
+    /** 量一帧里模型真正画在画布的哪一块，返回 0~1 的比例 */
+    function measurePreviewContent(canvas) {
+        const sampled = samplePreviewPixels(canvas, 320);
+        if (!sampled) return null;
+        const { width, height, data } = sampled;
+        let x0 = width;
+        let x1 = -1;
+        let y0 = height;
+        let y1 = -1;
+        let count = 0;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (data[(y * width + x) * 4 + 3] > 8) {
+                    count++;
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        if (!count) return null;
+        return {
+            x0: (x0 + 0.5) / width,
+            x1: (x1 + 0.5) / width,
+            y0: (y0 + 0.5) / height,
+            y1: (y1 + 0.5) / height
+        };
+    }
+
+    /** 内容贴到画布边上说明被切掉一部分，量不准 */
+    function previewTouchesEdge(bounds) {
+        return bounds.x0 <= 0.01 || bounds.y0 <= 0.01
+            || bounds.x1 >= 0.99 || bounds.y1 >= 0.99;
+    }
+
+    /** 几次量出来的范围取并集 */
+    function mergePreviewBounds(a, b) {
+        if (!a) return b;
+        if (!b) return a;
+        return {
+            x0: Math.min(a.x0, b.x0),
+            x1: Math.max(a.x1, b.x1),
+            y0: Math.min(a.y0, b.y0),
+            y1: Math.max(a.y1, b.y1)
+        };
+    }
+
+    /** 和主页面同一套贴合：模型铺满画布 94%、底边对齐，不会被小画布切掉 */
+    function setupPreviewFit(waifu) {
+        if (!waifu || waifu.dataset.previewFit === '1') return;
+        waifu.dataset.previewFit = '1';
+
+        let matrix = null;
+        let base = null;
+        let bounds = null;
+        let samples = 0;
+        let shrinkTries = 0;
+
+        const applyFit = target => {
+            const arr = target.matrix.getArray();
+            if (!arr || !base || !bounds) return;
+            const left = bounds.x0 * 2 - 1;
+            const right = bounds.x1 * 2 - 1;
+            const bottom = 1 - bounds.y1 * 2;
+            const top = 1 - bounds.y0 * 2;
+            const spanX = Math.max(1e-4, right - left);
+            const spanY = Math.max(1e-4, top - bottom);
+            const fill = Math.min(PREVIEW_FILL_RATIO * 2 / spanX, PREVIEW_FILL_RATIO * 2 / spanY);
+            const shiftX = -fill * (left + right) / 2;
+            const shiftY = -PREVIEW_FILL_RATIO - fill * bottom;
+            arr[0] = base[0] * fill;
+            arr[1] = base[1] * fill;
+            arr[4] = base[4] * fill;
+            arr[5] = base[5] * fill;
+            arr[12] = base[12] * fill + shiftX;
+            arr[13] = base[13] * fill + shiftY;
+        };
+
+        const scaleMatrix = (target, factor) => {
+            const arr = target.matrix.getArray();
+            if (!arr) return;
+            arr[0] *= factor;
+            arr[5] *= factor;
+            arr[12] *= factor;
+            arr[13] *= factor;
+        };
+
+        const tick = () => {
+            if (!waifu.isConnected) return;
+            const box = waifu.querySelector('#live2d');
+            if (!box) return;
+            const target = previewFitTarget();
+            if (!target) return;
+
+            if (target.matrix !== matrix) {
+                matrix = target.matrix;
+                base = null;
+                bounds = null;
+                samples = 0;
+                shrinkTries = 0;
+                // cubism2 默认按模型画布「宽度」铺满，竖向高的模型上下会被切，先整只收进来
+                if (target.legacy && target.canvasWidth > 0
+                    && target.canvasHeight > target.canvasWidth) {
+                    scaleMatrix(target, target.canvasWidth / target.canvasHeight);
+                }
+                return;
+            }
+
+            if (!base) {
+                const measured = measurePreviewContent(box);
+                if (!measured) return;
+                if (previewTouchesEdge(measured) && shrinkTries < 3) {
+                    shrinkTries++;
+                    scaleMatrix(target, 0.85);
+                    bounds = null;
+                    samples = 0;
+                    return;
+                }
+                bounds = mergePreviewBounds(bounds, measured);
+                if (++samples < 4) return;
+                base = Array.from(target.matrix.getArray());
+                applyFit(target);
+                return;
+            }
+
+            applyFit(target);
+        };
+
+        tick();
+        setInterval(tick, 200);
+    }
+
+    /** 滚轮缩放 + 按住拖动 + 双击复位，位置和缩放在本地记住 */
+    function setupPreviewControls(waifu) {
+        const live2d = document.getElementById('live2d');
+        if (!live2d) {
+            return;
+        }
+
+        const moveTo = (left, top) => {
+            waifu.style.left = left;
+            waifu.style.top = top;
+            waifu.style.right = 'auto';
+            waifu.style.bottom = 'auto';
+        };
+
+        let scale = 1;
+        try {
+            scale = Number(localStorage.getItem('l2dScale')) || 1;
+            const pos = JSON.parse(localStorage.getItem('l2dPos') || 'null');
+            if (pos && pos.left && pos.top) {
+                moveTo(pos.left, pos.top);
+            }
+        } catch (e) {
+            // 本地存储不可用就用默认位置和大小
+        }
+
+        /** 预览画布的基准边长，和样式里的 #live2d 一致 */
+        const PREVIEW_BASE = 430;
+
+        const applyScale = () => {
+            // 改画布真实尺寸而不是 transform 拉伸：渲染器会按新尺寸重绘，放大也不糊；
+            // 尺寸取整，带小数的宽高会让浏览器重采样，边线发虚
+            const canvas = document.getElementById('live2d') || live2d;
+            const size = Math.round(PREVIEW_BASE * scale);
+            canvas.style.width = size + 'px';
+            canvas.style.height = size + 'px';
+            canvas.style.transform = '';
+        };
+        applyScale();
+
+        // 插件初始化时会把画布尺寸写回自己的默认值，这里盯着，被改回来就重新摆
+        let watchedCanvas = live2d;
+        setInterval(() => {
+            const next = document.getElementById('live2d');
+            if (!next) {
+                return;
+            }
+            if (next !== watchedCanvas) {
+                watchedCanvas = next;
+                applyScale();
+                return;
+            }
+            if (next.style.width && next.style.width !== Math.round(PREVIEW_BASE * scale) + 'px') {
+                applyScale();
+            }
+        }, 400);
+
+        live2d.addEventListener('wheel', event => {
+            event.preventDefault();
+            const unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? window.innerHeight : 1);
+            scale = Math.min(2.4, Math.max(0.35, scale - event.deltaY * unit * 0.0008));
+            applyScale();
+            try {
+                localStorage.setItem('l2dScale', String(scale));
+            } catch (e) {
+                // 忽略
+            }
+        }, { passive: false });
+
+        let dragging = false;
+        let moved = false;
+        let startX = 0;
+        let startY = 0;
+        let box = null;
+
+        const onMove = event => {
+            if (!dragging) {
+                return;
+            }
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+            if (!moved && Math.abs(dx) + Math.abs(dy) < 4) {
+                return;
+            }
+            moved = true;
+            moveTo((box.left + dx) + 'px', (box.top + dy) + 'px');
+        };
+
+        const onUp = () => {
+            if (dragging && moved) {
+                try {
+                    localStorage.setItem('l2dPos', JSON.stringify({ left: waifu.style.left, top: waifu.style.top }));
+                } catch (e) {
+                    // 忽略
+                }
+            }
+            dragging = false;
+            document.removeEventListener('pointermove', onMove);
+            document.removeEventListener('pointerup', onUp);
+            document.removeEventListener('pointercancel', onUp);
+        };
+
+        // 不用 setPointerCapture，否则会把模型自己的点击反应一起吞掉
+        live2d.addEventListener('pointerdown', event => {
+            if (event.button !== 0) {
+                return;
+            }
+            dragging = true;
+            moved = false;
+            startX = event.clientX;
+            startY = event.clientY;
+            box = waifu.getBoundingClientRect();
+            document.addEventListener('pointermove', onMove);
+            document.addEventListener('pointerup', onUp);
+            document.addEventListener('pointercancel', onUp);
+        });
+
+        live2d.addEventListener('dblclick', () => {
+            scale = 1;
+            applyScale();
+            waifu.style.left = 'auto';
+            waifu.style.top = 'auto';
+            waifu.style.right = '24px';
+            waifu.style.bottom = '0';
+            try {
+                localStorage.removeItem('l2dScale');
+                localStorage.removeItem('l2dPos');
+            } catch (e) {
+                // 忽略
+            }
+        });
+    }
+
+    /* ---------------- 启动 ---------------- */
+
+    async function start() {
+        // 上次点过看板娘自带的「关闭」会留下标记，清掉才能正常预览
+        try {
+            localStorage.removeItem('waifu-disabled');
+        } catch (e) {
+            // 忽略
+        }
+        const overlay = document.getElementById('dropOverlay');
+        let dragDepth = 0;
+        const hasFiles = event => event.dataTransfer
+            && Array.from(event.dataTransfer.types || []).includes('Files');
+
+        window.addEventListener('dragenter', event => {
+            if (!hasFiles(event)) {
+                return;
+            }
+            event.preventDefault();
+            dragDepth++;
+            overlay.classList.add('show');
+        });
+        window.addEventListener('dragover', event => {
+            if (hasFiles(event)) {
+                event.preventDefault();
+            }
+        });
+        window.addEventListener('dragleave', event => {
+            if (!hasFiles(event)) {
+                return;
+            }
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (!dragDepth) {
+                overlay.classList.remove('show');
+            }
+        });
+        window.addEventListener('drop', event => {
+            if (!hasFiles(event)) {
+                return;
+            }
+            event.preventDefault();
+            dragDepth = 0;
+            overlay.classList.remove('show');
+            importDropped(event.dataTransfer);
+        });
+
+        document.getElementById('refresh').addEventListener('click', loadList);
+        searchEl.addEventListener('input', () => render());
+
+        await loadList();
+        const index = activeIndex >= 0 && activeIndex < allItems.length ? activeIndex : -1;
+        if (index >= 0) {
+            await bootWidget(index);
+        }
+    }
+
+    start();
+</script>
+</body>
+</html>

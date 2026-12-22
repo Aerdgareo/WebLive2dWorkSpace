@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "清月 · 网页看板娘",
+  "version": "2.0.0",
+  "description": "在任意网页右下角挂上清月：聊天、语音、台词、换模型都在浮窗里，随叫随到。",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "action": {
+    "default_title": "清月",
+    "default_popup": "popup.html"
+  },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "all_frames": false,
+      "run_at": "document_idle"
+    }
+  ]
+}

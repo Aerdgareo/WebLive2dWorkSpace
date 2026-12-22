@@ -1,0 +1,24 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "c_9004.moc3",
+    "Textures": [
+      "textures/texture_00.png",
+      "textures/texture_01.png"
+    ],
+    "Physics": ".physics3.json",
+    "Motions": {
+      "Idle": [
+        {
+          "File": "motions/c_9004.motion3.json"
+        }
+      ],
+      "TapBody": [
+        {
+          "File": "motions/c_9004.motion3.json"
+        }
+      ]
+    }
+  },
+  "Groups": []
+}
