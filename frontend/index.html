@@ -2117,6 +2117,42 @@
             border-radius: 10px;
         }
 
+        /* 副参考音频：该情绪目录里的 wav 列成勾选项 */
+        .tune-aux {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 8px 10px;
+            background-color: #fff;
+            border: 1px solid rgba(27, 29, 38, 0.1);
+            border-radius: 10px;
+            max-height: 132px;
+            overflow: hidden auto;
+        }
+
+        .tune-aux-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--ink-2);
+            cursor: pointer;
+        }
+
+        .tune-aux-item input { flex: 0 0 auto; accent-color: var(--accent); }
+
+        .tune-aux-item span {
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .tune-aux-empty {
+            font-size: 12px;
+            color: var(--ink-3);
+        }
+
         .api-label {
             display: flex;
             align-items: center;
@@ -2668,6 +2704,8 @@
             pointer-events: none;
             transition: transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
             z-index: 46;
+            max-height: 94vh;
+            overflow: hidden auto;
         }
 
         .music-panel.open {
@@ -2684,6 +2722,43 @@
         }
 
         .music-head span { flex: 1; min-width: 0; }
+
+        .music-now {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .music-cover-wrap {
+            position: relative;
+            flex: 0 0 auto;
+            width: 54px;
+            height: 54px;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+            border-radius: 10px;
+            background: linear-gradient(145deg, rgba(201, 69, 95, 0.14), rgba(120, 132, 255, 0.16));
+            color: var(--ink-3);
+            font-size: 22px;
+            box-shadow: inset 0 0 0 1px rgba(27, 29, 38, 0.06);
+        }
+
+        .music-cover {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .music-cover[hidden],
+        .music-cover-ph[hidden] { display: none; }
+
+        .music-now-text {
+            flex: 1;
+            min-width: 0;
+        }
 
         .music-name {
             font-size: 13px;
@@ -2709,6 +2784,10 @@
             accent-color: var(--accent);
         }
 
+        /* 进度条、音量条都自己接管指针拖动，触屏上也别让页面跟着滚 */
+        .music-seek,
+        .music-vol input { touch-action: none; cursor: pointer; }
+
         .music-time {
             display: flex;
             justify-content: space-between;
@@ -2722,6 +2801,72 @@
             gap: 6px;
         }
 
+        /* 音乐面板按钮里的图标统一用页面同一套线性 SVG（不再用彩色 emoji） */
+        #musicPanel .watch-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+
+        .music-ico {
+            width: 14px;
+            height: 14px;
+            flex: 0 0 auto;
+        }
+
+        .music-loop-btn .music-ico {
+            width: 15px;
+            height: 15px;
+        }
+
+        #musicPrev,
+        #musicPlay,
+        #musicNext { padding: 5px 7px; }
+
+        .music-loop-btn { gap: 3px; padding: 5px 7px; }
+
+        /* 循环按钮三种模式各显示自己的图标（只显示当前模式那个） */
+        #musicLoop .loop-ico { display: none; }
+        #musicLoop[data-loop="list"] .loop-ico-list,
+        #musicLoop[data-loop="one"] .loop-ico-one,
+        #musicLoop[data-loop="off"] .loop-ico-off { display: block; }
+
+        /* 播放按钮在 ▶ / ⏸ 两个图标间切换 */
+        #musicPlay .ico-pause { display: none; }
+        #musicPlay.playing .ico-play { display: none; }
+        #musicPlay.playing .ico-pause { display: block; }
+
+        .music-vol-ico {
+            flex: 0 0 auto;
+            display: inline-flex;
+            color: var(--ink-3);
+        }
+
+        .music-vol-ico svg { width: 15px; height: 15px; }
+
+        .music-playlist {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .music-pl-sel {
+            flex: 1 1 100%;
+            min-width: 0;
+            padding: 5px 6px;
+            font: inherit;
+            font-size: 12px;
+            color: var(--ink);
+            background-color: #fff;
+            border: 1px solid rgba(27, 29, 38, 0.1);
+            border-radius: 9px;
+            outline: none;
+        }
+
+        .music-pl-sel:focus { border-color: rgba(201, 69, 95, 0.45); }
+
         .music-vol {
             display: flex;
             align-items: center;
@@ -2729,6 +2874,72 @@
             font-size: 12px;
             color: var(--ink-3);
         }
+
+        .music-browser {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-height: 0;
+        }
+
+        .music-browser[hidden] { display: none; }
+
+        /* 路径面包屑：点任意一段直接跳过去，太长就横向滚 */
+        .music-crumbs {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            font-size: 11.5px;
+            color: var(--ink-3);
+            white-space: nowrap;
+            overflow: hidden auto;
+            scrollbar-width: none;
+        }
+
+        .music-crumbs::-webkit-scrollbar { display: none; }
+
+        .music-crumb {
+            flex: 0 0 auto;
+            max-width: 120px;
+            padding: 2px 5px;
+            font: inherit;
+            color: var(--ink-2);
+            background: transparent;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-crumb:hover { color: var(--accent); background-color: rgba(201, 69, 95, 0.08); }
+        .music-crumb.current { color: var(--ink); font-weight: 600; cursor: default; }
+        .music-crumb.current:hover { background-color: transparent; }
+
+        .music-crumb-sep { flex: 0 0 auto; color: var(--ink-3); }
+
+        .music-filter {
+            width: 100%;
+            padding: 6px 9px;
+            font: inherit;
+            font-size: 12px;
+            color: var(--ink);
+            background-color: #fff;
+            border: 1px solid rgba(27, 29, 38, 0.1);
+            border-radius: 9px;
+            outline: none;
+        }
+
+        .music-filter:focus { border-color: rgba(201, 69, 95, 0.45); }
+        .music-filter::placeholder { color: var(--ink-3); }
+
+        .music-browser-acts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .music-browser-acts[hidden] { display: none; }
 
         .music-list {
             max-height: 190px;
@@ -2738,8 +2949,12 @@
             gap: 2px;
         }
 
+        /* display:flex 会盖过浏览器默认的 [hidden] 隐藏规则，这里显式补上 */
+        .music-list[hidden] { display: none; }
+
         .music-item {
             display: block;
+            flex: 0 0 auto;
             width: 100%;
             padding: 5px 7px;
             font: inherit;
@@ -2770,6 +2985,44 @@
             line-height: 1.6;
             color: var(--ink-3);
         }
+
+        .music-foobar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            line-height: 1.5;
+            color: var(--ink-2);
+        }
+
+        .music-foobar-text {
+            flex: 1 1 auto;
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .music-foobar-start,
+        .music-foobar-show {
+            flex: 0 0 auto;
+            padding: 2px 8px;
+            font: inherit;
+            font-size: 11px;
+            line-height: 1.5;
+            color: var(--accent);
+            background-color: rgba(201, 69, 95, 0.1);
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .music-foobar-start:hover,
+        .music-foobar-show:hover { background-color: rgba(201, 69, 95, 0.18); }
+        .music-foobar-start:disabled,
+        .music-foobar-show:disabled { opacity: 0.55; cursor: default; }
+        .music-foobar-start[hidden],
+        .music-foobar-show[hidden] { display: none; }
 
         /* ============ 看板娘（Live2D） ============ */
         /* waifu.css 里的 `#waifu { z-index: 1 }` 在本文件之后加载，同特异性会盖掉下面那行，
@@ -3431,6 +3684,45 @@
             <path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             <path d="M19.8 4.4v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
         </symbol>
+        <symbol id="icon-play" viewBox="0 0 24 24">
+            <path d="M8 5.4 18.8 12 8 18.6z" fill="currentColor"/>
+        </symbol>
+        <symbol id="icon-pause" viewBox="0 0 24 24">
+            <rect x="7.4" y="5.4" width="3.2" height="13.2" rx="1" fill="currentColor"/>
+            <rect x="13.4" y="5.4" width="3.2" height="13.2" rx="1" fill="currentColor"/>
+        </symbol>
+        <symbol id="icon-prev" viewBox="0 0 24 24">
+            <path d="M6.8 5.8v12.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M17.8 6.4v11.2L9.2 12z" fill="currentColor"/>
+        </symbol>
+        <symbol id="icon-next" viewBox="0 0 24 24">
+            <path d="M17.2 5.8v12.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M6.2 6.4v11.2L14.8 12z" fill="currentColor"/>
+        </symbol>
+        <symbol id="icon-repeat" viewBox="0 0 24 24">
+            <path d="M16.4 4.2 19.8 7.6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.8 7.6H7.8a3.6 3.6 0 0 0-3.6 3.6v.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M7.6 19.8 4.2 16.4l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4.2 16.4h12a3.6 3.6 0 0 0 3.6-3.6v-.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="icon-repeat-one" viewBox="0 0 24 24">
+            <path d="M16.4 4.2 19.8 7.6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19.8 7.6H7.8a3.6 3.6 0 0 0-3.6 3.6v.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M7.6 19.8 4.2 16.4l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4.2 16.4h12a3.6 3.6 0 0 0 3.6-3.6v-.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M11.4 10.6 12.8 9.6v4.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="icon-repeat-off" viewBox="0 0 24 24">
+            <path d="M4.6 12h10.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M12 8.4 15.6 12 12 15.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M19 6.8v10.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="icon-shuffle" viewBox="0 0 24 24">
+            <path d="M3.6 6.8h3.2c1.4 0 2.7.7 3.5 1.9l3.4 6.6c.8 1.2 2.1 1.9 3.5 1.9h3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.6 17.2h3.2c1.4 0 2.7-.7 3.5-1.9l3.4-6.6c.8-1.2 2.1-1.9 3.5-1.9h3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M17.8 4.6 20.6 6.8l-2.8 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M17.8 15 20.6 17.2l-2.8 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </symbol>
     </svg>
 
     <main class="app">
@@ -3936,6 +4228,10 @@
                                 <input id="voiceTunePrompt" type="text" spellcheck="false" autocomplete="off" placeholder="留空用 wav 文件名">
                             </label>
                         </div>
+                        <div class="api-field">
+                            <span>副参考音频（可多选，融合音色用）</span>
+                            <div class="tune-aux" id="voiceTuneAux"></div>
+                        </div>
                         <div class="api-pair">
                             <label class="api-field">
                                 <span>语速 speed_factor</span>
@@ -3976,7 +4272,7 @@
                                 <button class="model-fetch" id="voiceTuneTest" type="button">试听这个情绪</button>
                             </label>
                         </div>
-                        <p class="api-hint memory-tip" id="voiceTuneTip">只对上面选中的情绪生效，留空 = 用 GPT-SoVITS 默认值；改完先点保存，再试听。</p>
+                        <p class="api-hint memory-tip" id="voiceTuneTip">只对上面选中的情绪生效，留空 = 用 GPT-SoVITS 默认值；副参考音频会作为 aux_ref_audio_paths 一起传给 GPT-SoVITS（最多 8 条）；改完先点保存，再试听。</p>
                     </div>
                     <label class="api-field">
                         <span>识别地址（本地识别服务）</span>
@@ -4144,9 +4440,15 @@
             <span>音乐</span>
             <button class="watch-close" id="musicClose" type="button" title="收起" aria-label="收起音乐">×</button>
         </div>
-        <div>
-            <div class="music-name" id="musicName">没在放</div>
-            <div class="music-sub" id="musicInfo">点「文件夹」挑一个目录</div>
+        <div class="music-now">
+            <div class="music-cover-wrap">
+                <img class="music-cover" id="musicCover" alt="专辑封面" hidden>
+                <span class="music-cover-ph" id="musicCoverPh">♪</span>
+            </div>
+            <div class="music-now-text">
+                <div class="music-name" id="musicName">没在放</div>
+                <div class="music-sub" id="musicInfo">点「文件夹」挑一个目录</div>
+            </div>
         </div>
         <input class="music-seek" id="musicSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度">
         <div class="music-time">
@@ -4154,17 +4456,42 @@
             <span id="musicDur">00:00</span>
         </div>
         <div class="music-btns">
-            <button class="watch-btn" id="musicPrev" type="button" title="上一首">⏮</button>
-            <button class="watch-btn primary" id="musicPlay" type="button" title="播放 / 暂停">▶</button>
-            <button class="watch-btn" id="musicNext" type="button" title="下一首">⏭</button>
-            <button class="watch-btn" id="musicLoop" type="button" title="列表循环">↻</button>
+            <button class="watch-btn" id="musicPrev" type="button" title="上一首" aria-label="上一首"><svg class="music-ico" aria-hidden="true"><use href="#icon-prev"/></svg></button>
+            <button class="watch-btn primary" id="musicPlay" type="button" title="播放 / 暂停" aria-label="播放 / 暂停">
+                <svg class="music-ico ico-play" aria-hidden="true"><use href="#icon-play"/></svg>
+                <svg class="music-ico ico-pause" aria-hidden="true"><use href="#icon-pause"/></svg>
+            </button>
+            <button class="watch-btn" id="musicNext" type="button" title="下一首" aria-label="下一首"><svg class="music-ico" aria-hidden="true"><use href="#icon-next"/></svg></button>
+            <button class="watch-btn music-loop-btn" id="musicLoop" type="button" data-loop="list" title="列表循环：放完最后一首回到第一首">
+                <svg class="music-ico loop-ico loop-ico-list" aria-hidden="true"><use href="#icon-repeat"/></svg>
+                <svg class="music-ico loop-ico loop-ico-one" aria-hidden="true"><use href="#icon-repeat-one"/></svg>
+                <svg class="music-ico loop-ico loop-ico-off" aria-hidden="true"><use href="#icon-repeat-off"/></svg>
+                <span id="musicLoopLabel">列表循环</span>
+            </button>
             <button class="watch-btn" id="musicPick" type="button" title="选一个装满音频的文件夹">文件夹</button>
         </div>
+        <div class="music-playlist">
+            <select class="music-pl-sel" id="musicPlaylistSel" aria-label="播放列表" title="选一个自己建的播放列表">
+                <option value="">临时列表（浏览目录）</option>
+            </select>
+            <button class="watch-btn" id="musicPlNew" type="button" title="把当前浏览目录的音频存成一个新播放列表">＋ 新建</button>
+            <button class="watch-btn" id="musicPlAddDir" type="button" title="把当前浏览目录的音频加进选中的播放列表">＋ 目录</button>
+            <button class="watch-btn" id="musicPlAddCur" type="button" title="把正在放的这首加进选中的播放列表">＋ 当前曲</button>
+            <button class="watch-btn" id="musicPlDel" type="button" title="删除选中的播放列表（不删文件）" aria-label="删除选中的播放列表"><svg class="music-ico" aria-hidden="true"><use href="#icon-trash"/></svg></button>
+        </div>
         <div class="music-vol">
-            <span>🔊</span>
+            <span class="music-vol-ico" aria-hidden="true"><svg><use href="#icon-speaker"/></svg></span>
             <input id="musicVolume" type="range" min="0" max="100" value="80" aria-label="音量">
         </div>
-        <div class="music-list" id="musicFiles" hidden></div>
+        <div class="music-browser" id="musicBrowser" hidden>
+            <div class="music-crumbs" id="musicCrumbs" aria-label="当前路径"></div>
+            <input class="music-filter" id="musicFilter" type="search" placeholder="筛选当前目录…" autocomplete="off" spellcheck="false" aria-label="筛选当前目录">
+            <div class="music-browser-acts" id="musicDirActions" hidden>
+                <button class="watch-btn" id="musicPlayAll" type="button" title="把整个目录的音频排进播放列表并按顺序播放"><svg class="music-ico" aria-hidden="true"><use href="#icon-play"/></svg>播放全部</button>
+                <button class="watch-btn" id="musicPlayShuffle" type="button" title="把整个目录的音频打乱顺序播放"><svg class="music-ico" aria-hidden="true"><use href="#icon-shuffle"/></svg>随机播放</button>
+            </div>
+            <div class="music-list" id="musicFiles"></div>
+        </div>
         <div class="music-list" id="musicQueue" hidden></div>
         <div class="music-btns">
             <button class="watch-btn" id="musicQueueBtn" type="button" title="看当前播放列表">列表</button>
@@ -4172,7 +4499,12 @@
             <button class="watch-btn" id="musicFoobarPlay" type="button" title="foobar2000 播放 / 暂停">foobar ⏯</button>
             <button class="watch-btn" id="musicFoobarNext" type="button" title="foobar2000 下一首">foobar ⏭</button>
         </div>
-        <p class="music-tip" id="musicTip">网页里直接放音频；foobar2000 只能转发播放/暂停/上下曲，曲目和进度读不回来。</p>
+        <div class="music-foobar">
+            <span class="music-foobar-text" id="musicFoobarState">foobar2000：未连接</span>
+            <button class="music-foobar-show" id="musicFoobarShow" type="button" title="把 foobar2000 窗口弹到前台" hidden>显示窗口</button>
+            <button class="music-foobar-start" id="musicFoobarStart" type="button" hidden>启动 foobar2000</button>
+        </div>
+        <p class="music-tip" id="musicTip">网页里直接放音频；foobar2000 装了 Beefweb 组件，面板里能看它的曲目/进度并控制播放、暂停、上下曲。</p>
     </aside>
     <!-- Artplayer：本地引入的网页播放器，随项目离线可用（样式由脚本自己注入） -->
     <script src="./vendor/artplayer/artplayer.js?v=73"></script>
@@ -4352,6 +4684,7 @@
     const voiceStreamMode = document.getElementById('voiceStreamMode');
     const voiceTuneEmotion = document.getElementById('voiceTuneEmotion');
     const voiceTuneFile = document.getElementById('voiceTuneFile');
+    const voiceTuneAux = document.getElementById('voiceTuneAux');
     const voiceTunePrompt = document.getElementById('voiceTunePrompt');
     const voiceTuneSpeed = document.getElementById('voiceTuneSpeed');
     const voiceTuneTopK = document.getElementById('voiceTuneTopK');
@@ -4976,6 +5309,7 @@
             out[name] = {
                 file: typeof item.file === 'string' ? item.file : '',
                 promptText: typeof item.promptText === 'string' ? item.promptText : '',
+                auxFiles: Array.isArray(item.auxFiles) ? item.auxFiles.filter(name => typeof name === 'string' && name) : [],
                 speedFactor: numText(item.speedFactor),
                 topK: numText(item.topK),
                 topP: numText(item.topP),
@@ -5001,6 +5335,7 @@
             const clean = {
                 file: (item.file || '').trim(),
                 promptText: (item.promptText || '').trim(),
+                auxFiles: Array.isArray(item.auxFiles) ? item.auxFiles.filter(name => typeof name === 'string' && name.trim()) : [],
                 speedFactor: num(item.speedFactor),
                 topK: num(item.topK),
                 topP: num(item.topP),
@@ -5009,8 +5344,8 @@
                 fragmentInterval: num(item.fragmentInterval),
                 seed: num(item.seed)
             };
-            const filled = clean.file !== '' || clean.promptText !== ''
-                || Object.entries(clean).some(([key, value]) => key !== 'file' && key !== 'promptText' && value !== null);
+            const filled = clean.file !== '' || clean.promptText !== '' || clean.auxFiles.length > 0
+                || Object.entries(clean).some(([key, value]) => key !== 'file' && key !== 'promptText' && key !== 'auxFiles' && value !== null);
             if (filled) out[name] = clean;
         }
         return out;
@@ -5182,9 +5517,12 @@
         if (!voiceConfig.emotionParams) voiceConfig.emotionParams = {};
         if (!voiceConfig.emotionParams[name]) {
             voiceConfig.emotionParams[name] = {
-                file: '', promptText: '', speedFactor: '', topK: '', topP: '',
+                file: '', promptText: '', auxFiles: [], speedFactor: '', topK: '', topP: '',
                 temperature: '', repetitionPenalty: '', fragmentInterval: '', seed: ''
             };
+        }
+        if (!Array.isArray(voiceConfig.emotionParams[name].auxFiles)) {
+            voiceConfig.emotionParams[name].auxFiles = [];
         }
         return voiceConfig.emotionParams[name];
     }
@@ -5241,6 +5579,31 @@
         }
         voiceTuneFile.value = tune ? tune.file : '';
         voiceTuneFile.disabled = !tune;
+        // 副参考音频：这个情绪目录里的 wav 全列出来，勾几条算几条
+        voiceTuneAux.textContent = '';
+        const chosenAux = tune ? (tune.auxFiles || []) : [];
+        if (!files.length) {
+            const empty = document.createElement('span');
+            empty.className = 'tune-aux-empty';
+            empty.textContent = '（这个情绪目录里还没有 wav）';
+            voiceTuneAux.appendChild(empty);
+        }
+        for (const file of files) {
+            const item = document.createElement('label');
+            item.className = 'tune-aux-item';
+            item.title = file;
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.value = file;
+            box.checked = chosenAux.includes(file);
+            box.disabled = !tune;
+            box.addEventListener('change', onTuneAuxChange);
+            const text = document.createElement('span');
+            text.textContent = file;
+            item.appendChild(box);
+            item.appendChild(text);
+            voiceTuneAux.appendChild(item);
+        }
         for (const [key, el] of TUNE_INPUTS) {
             el.value = tune ? (tune[key] || '') : '';
             el.disabled = !tune;
@@ -5252,6 +5615,15 @@
         const name = voiceTuneEmotion.value;
         if (!name) return;
         tuneOf(name)[key] = el.value;
+        refreshTuneLabels();
+    }
+
+    /** 副参考音频的勾选变了：把勾上的文件名收成数组写回当前情绪 */
+    function onTuneAuxChange() {
+        const name = voiceTuneEmotion.value;
+        if (!name) return;
+        const boxes = voiceTuneAux.querySelectorAll('input[type="checkbox"]');
+        tuneOf(name).auxFiles = Array.from(boxes).filter(box => box.checked).map(box => box.value);
         refreshTuneLabels();
     }
 
@@ -8979,9 +9351,14 @@
         });
 
         // 只在鼠标落在模型身上时滚轮微调，不抢页面本身的滚动
+        // 鼠标停在比看板娘层级高的浮层上（音乐面板、历史窗口、弹窗、截图菜单等）时，
+        // 滚轮归浮层自己滚（比如翻音乐文件列表），不能拿来缩放看板娘
+        const WHEEL_SKIP = "#musicPanel, #musicHandle, #petHistory, #petForm, #corner, .modal, .shot-menu, #waifu-tool, #waifu-handle, #waifu-tips";
         document.addEventListener("wheel", event => {
             const box = waifu.querySelector("#live2d");
             if (!box || !waifu.classList.contains("waifu-active")) return;
+            const top = document.elementFromPoint(event.clientX, event.clientY);
+            if (top && top.closest && top.closest(WHEEL_SKIP)) return;
             if (!waifuHitTest(box, event.clientX, event.clientY)) return;
             const target = live2dFitTarget();
             if (!target || !base) return;
@@ -12487,27 +12864,209 @@
     });
 
     /* ============ 音乐控制台：右边把手 → 整块滑出 ============ */
+    // 音乐走自己的桥接（voice/music_bridge.py，8092），和 mpv 桥接（8091）分开，用音乐不会把 mpv 拉起来
+    const MUSIC_BRIDGE = 'http://127.0.0.1:8092';
     const MUSIC_VOLUME_KEY = 'qingyueMusicVolume';
+    /** 音乐桥接没起来就让后端帮忙拉一下（POST /ai/music/start），省掉手动开终端 */
+    let musicBridgeStarting = null;
+
+    async function ensureMusicBridge() {
+        try {
+            await fetch(MUSIC_BRIDGE + '/status', { cache: 'no-store' });
+            return true;
+        } catch (err) {
+            // 8092 没通，往下让后端启动
+        }
+        if (!musicBridgeStarting) {
+            musicBridgeStarting = (async () => {
+                try {
+                    await fetch(API_BASE + '/ai/music/start', { method: 'POST' });
+                } catch (err) {
+                    return false;
+                }
+                for (let i = 0; i < 10; i++) {
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                    try {
+                        await fetch(MUSIC_BRIDGE + '/status', { cache: 'no-store' });
+                        return true;
+                    } catch (err) {
+                        // 还在起，接着等
+                    }
+                }
+                return false;
+            })();
+            musicBridgeStarting.then(() => { musicBridgeStarting = null; });
+        }
+        return musicBridgeStarting;
+    }
     const musicHandleEl = document.getElementById('musicHandle');
     const musicPanelEl = document.getElementById('musicPanel');
     const musicNameEl = document.getElementById('musicName');
     const musicInfoEl = document.getElementById('musicInfo');
+    const musicCoverEl = document.getElementById('musicCover');
+    const musicCoverPhEl = document.getElementById('musicCoverPh');
+    let musicCoverToken = 0;
     const musicSeekEl = document.getElementById('musicSeek');
     const musicCurEl = document.getElementById('musicCur');
     const musicDurEl = document.getElementById('musicDur');
     const musicPlayEl = document.getElementById('musicPlay');
     const musicLoopEl = document.getElementById('musicLoop');
+    const musicLoopLabelEl = document.getElementById('musicLoopLabel');
     const musicVolumeEl = document.getElementById('musicVolume');
+    const musicBrowserEl = document.getElementById('musicBrowser');
+    const musicCrumbsEl = document.getElementById('musicCrumbs');
+    const musicFilterEl = document.getElementById('musicFilter');
+    const musicDirActsEl = document.getElementById('musicDirActions');
     const musicFilesEl = document.getElementById('musicFiles');
     const musicQueueEl = document.getElementById('musicQueue');
     const musicTipEl = document.getElementById('musicTip');
+    const musicFoobarStateEl = document.getElementById('musicFoobarState');
+    const musicFoobarStartEl = document.getElementById('musicFoobarStart');
+    const musicFoobarShowEl = document.getElementById('musicFoobarShow');
+    const musicPlaylistSelEl = document.getElementById('musicPlaylistSel');
     const musicAudio = new Audio();
     musicAudio.preload = 'metadata';
-    // dir/files = 正在浏览的目录；queue = 当前播放列表；index = 放到第几条
-    const music = { dir: '', files: [], queue: [], index: -1, loop: true };
+    // 上次浏览过的目录记在本地，重开面板直接回到那里
+    const MUSIC_DIR_KEY = 'qingyueMusicDir';
+    // 音乐桥接的「此电脑」入口：列出本机磁盘，可从这里一路退回去
+    const MUSIC_THIS_PC = '::thispc';
+    // 循环模式 / 自己建的播放列表 / 选中的播放列表 都存在本地
+    const MUSIC_LOOP_KEY = 'qingyueMusicLoop';
+    const MUSIC_PLAYLISTS_KEY = 'qingyueMusicPlaylists';
+    const MUSIC_PLAYLIST_ID_KEY = 'qingyueMusicPlaylistId';
+    // 循环播放三种模式：列表循环（放完最后一首回第一首）、单曲循环（这首重头再放）、不循环（放完停）
+    const MUSIC_LOOP_MODES = [
+        { id: 'list', label: '列表循环', tip: '列表循环：放完最后一首回到第一首' },
+        { id: 'one', label: '单曲循环', tip: '单曲循环：这首放完重头再放' },
+        { id: 'off', label: '不循环', tip: '不循环：放完就停' }
+    ];
+
+    function musicLoadPlaylists() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(MUSIC_PLAYLISTS_KEY) || '[]');
+            if (!Array.isArray(raw)) return [];
+            return raw
+                .filter(pl => pl && typeof pl.id === 'string' && typeof pl.name === 'string' && Array.isArray(pl.tracks))
+                .map(pl => ({ id: pl.id, name: pl.name, tracks: pl.tracks.filter(t => typeof t === 'string' && t) }));
+        } catch (err) {
+            return [];
+        }
+    }
+
+    // dir/files/listing = 正在浏览的目录；queue = 当前播放列表；index = 放到第几条；view = 当前看文件还是看列表
+    const music = {
+        dir: (() => { try { return localStorage.getItem(MUSIC_DIR_KEY) || ''; } catch (err) { return ''; } })(),
+        files: [], listing: null, queue: [], index: -1, view: '',
+        loop: (() => {
+            try {
+                const saved = localStorage.getItem(MUSIC_LOOP_KEY);
+                return MUSIC_LOOP_MODES.some(item => item.id === saved) ? saved : 'list';
+            } catch (err) {
+                return 'list';
+            }
+        })(),
+        playlists: musicLoadPlaylists(),
+        playlistId: (() => { try { return localStorage.getItem(MUSIC_PLAYLIST_ID_KEY) || ''; } catch (err) { return ''; } })()
+    };
 
     function musicTip(text) {
         musicTipEl.textContent = text;
+    }
+
+    /** foobar2000 状态：面板开着时每秒问一次音乐桥接（它再问 Beefweb 组件），显示曲目 / 进度 */
+    let musicFoobarTimer = null;
+    /** 正在等 foobar2000 启动时不为 true 的短暂状态，避免轮询把「正在启动」冲掉 */
+    let musicFoobarStarting = false;
+    /** 最近一次读到的 foobar2000 状态：用来判断它是否在播，好把网页播放让出来 */
+    let musicFoobarLast = null;
+
+    function musicFoobarText(state) {
+        const fmt = watchFmtTime;
+        if (!state) return 'foobar2000：未连接';
+        if (state.reachable === false) return 'foobar2000：没在运行';
+        if (state.state === 'stopped' || !state.title) return 'foobar2000：已停止';
+        const label = state.state === 'playing' ? '播放中' : '已暂停';
+        const who = state.artist ? state.title + ' — ' + state.artist : state.title;
+        return 'foobar2000：' + label + ' · ' + who + ' ' + fmt(state.position || 0) + '/' + fmt(state.duration || 0);
+    }
+
+    async function musicRefreshFoobar() {
+        if (musicFoobarStarting) return;
+        let state = null;
+        try {
+            state = await (await fetch(MUSIC_BRIDGE + '/foobar/state', { cache: 'no-store' })).json();
+        } catch (err) {
+            state = null;
+        }
+        if (musicFoobarStarting) return;
+        musicFoobarLast = state;
+        // foobar2000 正在播而网页也在播：把网页暂停，别两边同时出声
+        if (state && state.reachable !== false && state.state === 'playing' && !musicAudio.paused) {
+            musicAudio.pause();
+            musicTip('foobar2000 正在播放，已暂停网页播放');
+        }
+        const text = musicFoobarText(state);
+        musicFoobarStateEl.textContent = text;
+        musicFoobarStateEl.title = text;
+        // 没在运行（Beefweb 连不上）露「启动 foobar2000」；在运行就露「显示窗口」把它的窗口叫出来
+        const canStart = !!state && state.reachable === false;
+        const canShow = !!state && state.reachable !== false;
+        musicFoobarStartEl.hidden = !canStart;
+        musicFoobarStartEl.disabled = false;
+        musicFoobarShowEl.hidden = !canShow;
+        musicFoobarShowEl.disabled = false;
+    }
+
+    /** 点「启动 foobar2000」：让音乐桥接把本机 foobar2000 拉起来，等 Beefweb 的 8880 通 */
+    async function musicStartFoobar() {
+        if (musicFoobarStarting) return;
+        if (!(await ensureMusicBridge())) {
+            musicTip('音乐服务没起来：确认后端在运行，且本机能直接运行 python');
+            return;
+        }
+        musicFoobarStarting = true;
+        musicFoobarStartEl.disabled = true;
+        musicFoobarStartEl.hidden = true;
+        musicFoobarShowEl.hidden = true;
+        musicFoobarStateEl.textContent = 'foobar2000：正在启动…';
+        musicFoobarStateEl.title = '';
+        let data = null;
+        try {
+            data = await (await fetch(MUSIC_BRIDGE + '/foobar/start', { method: 'POST', cache: 'no-store' })).json();
+        } catch (err) {
+            data = null;
+        }
+        musicFoobarStarting = false;
+        if (!data || !data.ok) {
+            musicTip((data && data.error) || '启动 foobar2000 失败');
+        } else if (!data.running) {
+            musicTip(data.message || 'foobar2000 启动了，但 Beefweb 还没连上');
+        } else {
+            musicTip(data.message || 'foobar2000 已启动');
+        }
+        musicRefreshFoobar();
+    }
+
+    /** 点「显示窗口」：让音乐桥接把 foobar2000 主窗口恢复并弹到前台（切到 foobar 播放后窗口最小化/藏到托盘时用） */
+    async function musicShowFoobar() {
+        if (!(await ensureMusicBridge())) {
+            musicTip('音乐服务没起来：确认后端在运行，且本机能直接运行 python');
+            return;
+        }
+        musicFoobarShowEl.disabled = true;
+        let data = null;
+        try {
+            data = await (await fetch(MUSIC_BRIDGE + '/foobar/show', { method: 'POST', cache: 'no-store' })).json();
+        } catch (err) {
+            data = null;
+        }
+        musicFoobarShowEl.disabled = false;
+        if (!data || !data.ok) {
+            musicTip((data && data.error) || '没能弹出 foobar2000 窗口');
+            return;
+        }
+        musicTip(data.message || '已把 foobar2000 窗口弹到前台');
+        musicRefreshFoobar();
     }
 
     function musicOpen(open) {
@@ -12517,10 +13076,43 @@
         musicHandleEl.classList.toggle('on', on);
         // 把手跟着面板走：开着的时候贴在面板左边缘，点它就能收起
         document.body.classList.toggle('music-open', on);
+        // 面板开着才轮询 foobar 状态，收起就停
+        if (musicFoobarTimer) {
+            clearInterval(musicFoobarTimer);
+            musicFoobarTimer = null;
+        }
+        if (on) {
+            // 面板一开就把音乐桥接拉起来（没起就让后端启动），随后每秒刷 foobar 状态
+            ensureMusicBridge().then(musicRefreshFoobar);
+            musicFoobarTimer = setInterval(musicRefreshFoobar, 1000);
+            // 上次浏览过的目录直接列出来，不用重新一层层点进去
+            if (!music.listing && music.dir) musicBrowse(music.dir);
+        }
     }
 
     function musicName(path) {
         return String(path || '').split(/[\\/]/).pop();
+    }
+
+    /** 显示当前曲目的专辑封面：问音乐桥接 /cover（内嵌封面优先，其次同目录的 cover/folder/front 等图片），没有就退回 ♪ 占位 */
+    function musicSetCover(path) {
+        musicCoverToken++;
+        const token = musicCoverToken;
+        musicCoverEl.hidden = true;
+        musicCoverPhEl.hidden = false;
+        musicCoverEl.removeAttribute('src');
+        if (!path) return;
+        musicCoverEl.onload = () => {
+            if (token !== musicCoverToken) return;
+            musicCoverEl.hidden = false;
+            musicCoverPhEl.hidden = true;
+        };
+        musicCoverEl.onerror = () => {
+            if (token !== musicCoverToken) return;
+            musicCoverEl.hidden = true;
+            musicCoverPhEl.hidden = false;
+        };
+        musicCoverEl.src = MUSIC_BRIDGE + '/cover?path=' + encodeURIComponent(path);
     }
 
     function musicRenderQueue() {
@@ -12540,13 +13132,285 @@
         const path = music.queue[index];
         if (!path) return;
         music.index = index;
-        musicFilesEl.hidden = true;
-        musicQueueEl.hidden = false;
-        musicAudio.src = WATCH_BRIDGE + '/media?path=' + encodeURIComponent(path);
+        // 换歌时进度条回到开头，别把上一首的拖动状态带过来
+        musicSeeking = false;
+        musicSeekDrag = null;
+        musicSeekEl.value = '0';
+        musicCurEl.textContent = '00:00';
+        musicAudio.src = MUSIC_BRIDGE + '/media?path=' + encodeURIComponent(path);
         musicAudio.play().catch(() => musicTip('这个格式浏览器放不了，换 mp3 / wav / flac 再试'));
         musicNameEl.textContent = musicName(path);
         musicInfoEl.textContent = path.replace(/[\\/][^\\/]+$/, '');
+        musicSetCover(path);
+        // 当前视图不动：看文件就只把正在播的那一首标出来，看列表就刷新列表高亮
+        musicMarkPlaying();
+        if (!musicQueueEl.hidden) musicRenderQueue();
+    }
+
+    /** 文件 / 列表视图切换：'' = 两个都收起 */
+    function musicShowView(view) {
+        music.view = view || '';
+        musicBrowserEl.hidden = music.view !== 'files';
+        musicQueueEl.hidden = music.view !== 'queue';
+    }
+
+    /** 把目录拆成可点击的路径段（Windows 从「此电脑」→ 盘符起，POSIX 从根目录起） */
+    function musicBuildCrumbs(dir) {
+        const list = [];
+        if (dir === MUSIC_THIS_PC) {
+            list.push({ name: '此电脑', path: MUSIC_THIS_PC });
+            return list;
+        }
+        const sep = dir.indexOf('\\') >= 0 ? '\\' : '/';
+        const parts = dir.split(/[\\/]+/).filter(Boolean);
+        if (sep === '/') {
+            list.push({ name: '根目录', path: '/' });
+            let acc = '';
+            parts.forEach(part => {
+                acc += '/' + part;
+                list.push({ name: part, path: acc });
+            });
+        } else {
+            // Windows：最前面挂「此电脑」，点它能退回去看所有磁盘
+            list.push({ name: '此电脑', path: MUSIC_THIS_PC });
+            let acc = '';
+            parts.forEach((part, i) => {
+                if (i === 0) acc = /^[A-Za-z]:$/.test(part) ? part + '\\' : part;
+                else acc = acc.replace(/[\\/]+$/, '') + '\\' + part;
+                list.push({ name: part, path: acc });
+            });
+        }
+        return list;
+    }
+
+    /** 只重画文件列表（筛选输入时用）：子目录 + 音频按关键字过滤，正在播的那首标 ♪ */
+    function musicRenderFiles() {
+        const data = music.listing;
+        if (!data) return;
+        const isThisPc = data.special === 'thispc';
+        const sep = data.dir.indexOf('\\') >= 0 ? '\\' : '/';
+        const join = name => data.dir.replace(/[\\/]+$/, '') + sep + name;
+        const keyword = (musicFilterEl.value || '').trim().toLowerCase();
+        const match = name => !keyword || name.toLowerCase().includes(keyword);
+        const playing = music.queue[music.index] || '';
+        musicFilesEl.textContent = '';
+        const add = (text, handler, opts) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'music-item' + (opts && opts.active ? ' active' : '');
+            btn.textContent = text;
+            btn.title = opts && opts.title ? opts.title : text;
+            if (opts && opts.path) btn.dataset.path = opts.path;
+            btn.addEventListener('click', handler);
+            musicFilesEl.appendChild(btn);
+        };
+        if (data.parent) add('⬆ 上一级', () => musicBrowse(data.parent));
+        if (isThisPc) {
+            // 此电脑：列本机磁盘，dirs 里是 C:\ 这样的完整根路径，点进去就是盘符根目录
+            const drives = data.dirs.filter(match);
+            drives.forEach(root => add('💽 ' + root.replace(/[\\/]+$/, ''), () => musicBrowse(root)));
+            if (!drives.length) add(keyword ? '（没有匹配的磁盘）' : '（没找到本机磁盘）', () => {});
+            return;
+        }
+        const dirs = data.dirs.filter(match);
+        const files = data.files.filter(match);
+        dirs.forEach(name => add('📁 ' + name, () => musicBrowse(join(name))));
+        files.forEach(name => {
+            const path = join(name);
+            const on = path === playing;
+            add((on ? '♪ ' : '🎵 ') + name, () => {
+                // 一个目录里的音频自动排成播放列表
+                music.queue = data.files.map(join);
+                musicPlayAt(music.queue.indexOf(path));
+            }, { active: on, path, title: (on ? '正在播放：' : '') + name });
+        });
+        if (!dirs.length && !files.length) {
+            add(keyword ? '（没有匹配的项）' : '（这个目录里没有音频）', () => {});
+        }
+    }
+
+    /** 播放列表变了只改高亮，不重建列表（保住滚动位置） */
+    function musicMarkPlaying() {
+        const playing = music.queue[music.index] || '';
+        musicFilesEl.querySelectorAll('.music-item[data-path]').forEach(btn => {
+            const on = btn.dataset.path === playing;
+            btn.classList.toggle('active', on);
+            const name = btn.dataset.path.split(/[\\/]/).pop();
+            btn.textContent = (on ? '♪ ' : '🎵 ') + name;
+            btn.title = (on ? '正在播放：' : '') + name;
+        });
+    }
+
+    /** 重画整个文件浏览器：路径条 + 播放全部/随机按钮 + 列表 */
+    function musicRenderBrowser() {
+        const data = music.listing;
+        if (!data) return;
+        musicCrumbsEl.textContent = '';
+        const crumbs = musicBuildCrumbs(data.dir);
+        crumbs.forEach((crumb, i) => {
+            if (i > 0) {
+                const sep = document.createElement('span');
+                sep.className = 'music-crumb-sep';
+                sep.textContent = '›';
+                musicCrumbsEl.appendChild(sep);
+            }
+            const last = i === crumbs.length - 1;
+            if (last) {
+                const now = document.createElement('span');
+                now.className = 'music-crumb current';
+                now.textContent = crumb.name;
+                now.title = crumb.path;
+                musicCrumbsEl.appendChild(now);
+            } else {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'music-crumb';
+                btn.textContent = crumb.name;
+                btn.title = '回到 ' + crumb.path;
+                btn.addEventListener('click', () => musicBrowse(crumb.path));
+                musicCrumbsEl.appendChild(btn);
+            }
+        });
+        musicDirActsEl.hidden = !data.files.length;
+        musicRenderFiles();
+        // 路径太长时滚到最右边，当前目录始终看得见
+        musicCrumbsEl.scrollLeft = musicCrumbsEl.scrollWidth;
+    }
+
+    /** 把当前目录的音频整目录排进播放列表：shuffle = 随机打乱顺序 */
+    function musicPlayDir(shuffle) {
+        const data = music.listing;
+        if (!data || !data.files.length) return;
+        const sep = data.dir.indexOf('\\') >= 0 ? '\\' : '/';
+        const list = data.files.map(name => data.dir.replace(/[\\/]+$/, '') + sep + name);
+        if (shuffle) {
+            for (let i = list.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [list[i], list[j]] = [list[j], list[i]];
+            }
+        }
+        music.queue = list;
+        musicPlayAt(0);
+        if (shuffle) musicTip('随机播放这个目录的 ' + list.length + ' 首');
+    }
+
+    /** 把目录和文件名拼成完整路径（按目录自己的分隔符） */
+    function musicJoin(dir, name) {
+        const sep = dir.indexOf('\\') >= 0 ? '\\' : '/';
+        return dir.replace(/[\\/]+$/, '') + sep + name;
+    }
+
+    function musicSavePlaylists() {
+        try { localStorage.setItem(MUSIC_PLAYLISTS_KEY, JSON.stringify(music.playlists)); } catch (err) { /* 写不了就算了 */ }
+    }
+
+    function musicFindPlaylist(id) {
+        return music.playlists.find(pl => pl.id === id) || null;
+    }
+
+    function musicApplyLoop() {
+        const mode = MUSIC_LOOP_MODES.find(item => item.id === music.loop) || MUSIC_LOOP_MODES[0];
+        musicLoopEl.dataset.loop = mode.id;
+        musicLoopLabelEl.textContent = mode.label;
+        musicLoopEl.title = mode.tip;
+        musicLoopEl.setAttribute('aria-label', mode.tip);
+        musicLoopEl.classList.toggle('primary', mode.id !== 'off');
+    }
+
+    /** 重画播放列表下拉框：第一项是浏览目录用的「临时列表」，后面是用户自己建的列表 */
+    function musicRenderPlaylists() {
+        musicPlaylistSelEl.textContent = '';
+        const temp = document.createElement('option');
+        temp.value = '';
+        temp.textContent = '临时列表（浏览目录）';
+        musicPlaylistSelEl.appendChild(temp);
+        music.playlists.forEach(pl => {
+            const opt = document.createElement('option');
+            opt.value = pl.id;
+            opt.textContent = pl.name + '（' + pl.tracks.length + '）';
+            musicPlaylistSelEl.appendChild(opt);
+        });
+        if (!musicFindPlaylist(music.playlistId)) music.playlistId = '';
+        musicPlaylistSelEl.value = music.playlistId;
+    }
+
+    /** 选中一个播放列表；load=true 时把它的歌装进播放队列并切到列表视图 */
+    function musicSelectPlaylist(id, load) {
+        music.playlistId = id || '';
+        try {
+            if (music.playlistId) localStorage.setItem(MUSIC_PLAYLIST_ID_KEY, music.playlistId);
+            else localStorage.removeItem(MUSIC_PLAYLIST_ID_KEY);
+        } catch (err) { /* 忽略 */ }
+        musicPlaylistSelEl.value = music.playlistId;
+        const pl = musicFindPlaylist(music.playlistId);
+        if (!pl || !load) return;
+        music.queue = pl.tracks.slice();
+        music.index = -1;
         musicRenderQueue();
+        musicShowView('queue');
+        musicMarkPlaying();
+        musicTip(pl.tracks.length
+            ? '播放列表「' + pl.name + '」共 ' + pl.tracks.length + ' 首：点一首开始放，或按 ▶ 从头播'
+            : '播放列表「' + pl.name + '」还是空的：浏览目录后点「＋ 目录」或「＋ 当前曲」往里加');
+    }
+
+    function musicNewPlaylist() {
+        const tracks = music.listing && music.listing.files.length
+            ? music.listing.files.map(name => musicJoin(music.listing.dir, name))
+            : music.queue.slice();
+        if (!tracks.length) {
+            musicTip('先浏览一个有声频的目录（或先放一首歌），再点「＋ 新建」');
+            return;
+        }
+        let name = '';
+        try { name = (window.prompt('新播放列表的名字', '我的歌单 ' + (music.playlists.length + 1)) || '').trim(); } catch (err) { name = ''; }
+        if (!name) return;
+        const pl = { id: 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.slice(0, 40), tracks };
+        music.playlists.push(pl);
+        musicSavePlaylists();
+        musicRenderPlaylists();
+        musicSelectPlaylist(pl.id, false);
+        musicTip('已新建播放列表「' + pl.name + '」（' + tracks.length + ' 首）：浏览别的目录还能用「＋ 目录 / ＋ 当前曲」继续加');
+    }
+
+    function musicAddDirToPlaylist() {
+        const pl = musicFindPlaylist(music.playlistId);
+        if (!pl) { musicTip('先在下拉框里选一个播放列表（没有就点「＋ 新建」）'); return; }
+        if (!music.listing || !music.listing.files.length) { musicTip('当前浏览的目录里没有音频'); return; }
+        let added = 0;
+        music.listing.files.forEach(name => {
+            const path = musicJoin(music.listing.dir, name);
+            if (!pl.tracks.includes(path)) { pl.tracks.push(path); added++; }
+        });
+        musicSavePlaylists();
+        musicRenderPlaylists();
+        musicTip(added ? '往「' + pl.name + '」加了 ' + added + ' 首（共 ' + pl.tracks.length + ' 首）' : '「' + pl.name + '」里已经有这些歌了');
+    }
+
+    function musicAddCurrentToPlaylist() {
+        const pl = musicFindPlaylist(music.playlistId);
+        if (!pl) { musicTip('先在下拉框里选一个播放列表（没有就点「＋ 新建」）'); return; }
+        const cur = music.queue[music.index];
+        if (!cur) { musicTip('现在没有正在放的歌'); return; }
+        if (pl.tracks.includes(cur)) { musicTip('「' + pl.name + '」里已经有这首了'); return; }
+        pl.tracks.push(cur);
+        musicSavePlaylists();
+        musicRenderPlaylists();
+        musicTip('已把《' + musicName(cur) + '》加进「' + pl.name + '」（共 ' + pl.tracks.length + ' 首）');
+    }
+
+    function musicDeletePlaylist() {
+        const pl = musicFindPlaylist(music.playlistId);
+        if (!pl) { musicTip('先在下拉框里选要删除的播放列表'); return; }
+        let ok = true;
+        try { ok = window.confirm('删除播放列表「' + pl.name + '」？（只删列表，不删文件）'); } catch (err) { ok = true; }
+        if (!ok) return;
+        music.playlists = music.playlists.filter(item => item.id !== pl.id);
+        musicSavePlaylists();
+        music.playlistId = '';
+        try { localStorage.removeItem(MUSIC_PLAYLIST_ID_KEY); } catch (err) { /* 忽略 */ }
+        musicRenderPlaylists();
+        musicTip('已删除播放列表「' + pl.name + '」');
     }
 
     function musicStep(delta) {
@@ -12557,8 +13421,19 @@
 
     function musicPlayPause() {
         if (!musicAudio.src) {
-            // 还没选歌：直接打开选文件夹
-            musicBrowse(music.dir || '');
+            // 还没选歌：播放队列里有歌（选中的播放列表 / 刚浏览的目录）就从当前或第一首放；
+            // 队列空但当前目录有音频就整目录从第一首放；连目录都没列过就先列上次的目录，列完自动开播
+            if (music.queue.length) {
+                musicPlayAt(music.index >= 0 && music.index < music.queue.length ? music.index : 0);
+            } else if (music.listing && music.listing.files.length) {
+                musicPlayDir(false);
+            } else if (music.dir) {
+                musicBrowse(music.dir).then(ok => {
+                    if (ok && !musicAudio.src && !music.queue.length && music.listing && music.listing.files.length) musicPlayDir(false);
+                });
+            } else {
+                musicBrowse('');
+            }
             return;
         }
         if (musicAudio.paused) musicAudio.play().catch(() => musicTip('这个格式浏览器放不了，换 mp3 / wav / flac 再试'));
@@ -12566,56 +13441,67 @@
     }
 
     async function musicBrowse(dir) {
+        if (!(await ensureMusicBridge())) {
+            musicTip('音乐服务没起来：确认后端在运行，且本机能直接运行 python');
+            return false;
+        }
         let data;
         try {
-            const res = await fetch(WATCH_BRIDGE + '/browse?kind=audio&dir=' + encodeURIComponent(dir || ''), { cache: 'no-store' });
+            const res = await fetch(MUSIC_BRIDGE + '/browse?dir=' + encodeURIComponent(dir || ''), { cache: 'no-store' });
             data = await res.json();
         } catch (err) {
-            musicTip('桥接没起来：先在视频面板点一次 mpv，把桥接拉起来');
-            return;
+            musicTip('音乐服务没连上，稍等一下再点一次');
+            return false;
         }
         if (!data || !data.ok) {
             musicTip((data && data.error) || '读不了这个目录');
-            return;
+            return false;
         }
         music.dir = data.dir;
         music.files = data.files || [];
-        musicInfoEl.textContent = data.dir;
-        musicQueueEl.hidden = true;
-        musicFilesEl.hidden = false;
-        musicFilesEl.textContent = '';
-        const sep = data.dir.indexOf('\\') >= 0 ? '\\' : '/';
-        const join = name => data.dir.replace(/[\\/]+$/, '') + sep + name;
-        const add = (text, handler) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'music-item';
-            btn.textContent = text;
-            btn.title = text;
-            btn.addEventListener('click', handler);
-            musicFilesEl.appendChild(btn);
-        };
-        if (data.parent) add('⬆ 上一级', () => musicBrowse(data.parent));
-        (data.dirs || []).forEach(name => add('📁 ' + name, () => musicBrowse(join(name))));
-        music.files.forEach(name => add('🎵 ' + name, () => {
-            // 一个目录里的音频自动排成播放列表
-            music.queue = music.files.map(join);
-            musicPlayAt(music.queue.indexOf(join(name)));
-        }));
-        if (!(data.dirs || []).length && !music.files.length) add('（这个目录里没有音频）', () => {});
-        if (music.files.length) musicTip('这个目录里有 ' + music.files.length + ' 首，点一首就把整目录排进列表');
+        music.listing = { dir: data.dir, parent: data.parent || '', dirs: data.dirs || [], files: music.files, special: data.special || '' };
+        // 记住这次浏览到的目录：下次打开面板 / 刷新页面直接回到这里
+        try { localStorage.setItem(MUSIC_DIR_KEY, data.dir); } catch (err) { /* 写不了就算了 */ }
+        musicInfoEl.textContent = data.special === 'thispc' ? '此电脑' : data.dir;
+        musicFilterEl.value = '';
+        musicShowView('files');
+        musicRenderBrowser();
+        if (data.special === 'thispc') musicTip('选一个磁盘，进去找音频');
+        else if (music.files.length) musicTip('这个目录里有 ' + music.files.length + ' 首：点一首播整目录，或用「播放全部 / 随机播放」');
+        else musicTip('这个目录里没有音频，可以点 📁 进子目录，或点路径条回到「此电脑」');
+        return true;
     }
 
     async function musicFoobar(cmd) {
+        if (!(await ensureMusicBridge())) {
+            musicTip('音乐服务没起来，转不了指令');
+            return;
+        }
         try {
-            const data = await (await fetch(WATCH_BRIDGE + '/foobar?c=' + cmd, { cache: 'no-store' })).json();
+            const data = await (await fetch(MUSIC_BRIDGE + '/foobar?c=' + cmd, { cache: 'no-store' })).json();
             if (!data || !data.ok) {
                 musicTip((data && data.error) || '没找到 foobar2000');
                 return;
             }
-            musicTip('已转给 foobar2000：' + cmd + '（曲目和进度读不回来）');
+            // foobar 要开始播了：先把网页播放暂停，别两边同时出声
+            const prev = musicFoobarLast && musicFoobarLast.reachable !== false ? musicFoobarLast.state : '';
+            let next = prev;
+            if (cmd === 'play') next = 'playing';
+            else if (cmd === 'pause') next = 'paused';
+            else if (cmd === 'stop') next = 'stopped';
+            else if (cmd === 'playpause') next = prev === 'playing' ? 'paused' : 'playing';
+            if (next === 'playing') {
+                musicFoobarLast = Object.assign({}, musicFoobarLast, { reachable: true, state: 'playing' });
+                if (!musicAudio.paused) musicAudio.pause();
+            } else if (next) {
+                musicFoobarLast = Object.assign({}, musicFoobarLast, { reachable: true, state: next });
+            }
+            musicTip(data.via === 'beefweb'
+                ? '已通过 Beefweb 发给 foobar2000：' + cmd
+                : '已转给 foobar2000：' + cmd + '（Beefweb 没连上，读不到曲目和进度）');
+            musicRefreshFoobar();
         } catch (err) {
-            musicTip('桥接没起来，转不了指令');
+            musicTip('音乐服务没连上，转不了指令');
         }
     }
 
@@ -12625,51 +13511,202 @@
     document.getElementById('musicPrev').addEventListener('click', () => musicStep(-1));
     document.getElementById('musicNext').addEventListener('click', () => musicStep(1));
     document.getElementById('musicPick').addEventListener('click', () => musicBrowse(music.dir || ''));
+    musicFilterEl.addEventListener('input', musicRenderFiles);
+    document.getElementById('musicPlayAll').addEventListener('click', () => musicPlayDir(false));
+    document.getElementById('musicPlayShuffle').addEventListener('click', () => musicPlayDir(true));
     document.getElementById('musicQueueBtn').addEventListener('click', () => {
         if (musicQueueEl.hidden) {
             musicRenderQueue();
-            musicQueueEl.hidden = false;
-            musicFilesEl.hidden = true;
+            musicShowView('queue');
         } else {
-            musicQueueEl.hidden = true;
+            // 收起列表：有浏览过目录就回到文件视图，没有就两个都收起
+            musicShowView(music.listing ? 'files' : '');
         }
     });
     document.getElementById('musicFoobarPrev').addEventListener('click', () => musicFoobar('prev'));
     document.getElementById('musicFoobarPlay').addEventListener('click', () => musicFoobar('playpause'));
     document.getElementById('musicFoobarNext').addEventListener('click', () => musicFoobar('next'));
+    musicFoobarStartEl.addEventListener('click', musicStartFoobar);
+    musicFoobarShowEl.addEventListener('click', musicShowFoobar);
     musicLoopEl.addEventListener('click', () => {
-        music.loop = !music.loop;
-        musicLoopEl.classList.toggle('primary', music.loop);
-        musicTip(music.loop ? '放完接着放下一首' : '放完就停');
+        const idx = MUSIC_LOOP_MODES.findIndex(item => item.id === music.loop);
+        const next = MUSIC_LOOP_MODES[(idx + 1) % MUSIC_LOOP_MODES.length];
+        music.loop = next.id;
+        musicApplyLoop();
+        try { localStorage.setItem(MUSIC_LOOP_KEY, music.loop); } catch (err) { /* 忽略 */ }
+        musicTip(next.tip);
     });
-    musicAudio.addEventListener('play', () => { musicPlayEl.textContent = '⏸'; });
-    musicAudio.addEventListener('pause', () => { musicPlayEl.textContent = '▶'; });
+    musicPlaylistSelEl.addEventListener('change', () => musicSelectPlaylist(musicPlaylistSelEl.value, true));
+    document.getElementById('musicPlNew').addEventListener('click', musicNewPlaylist);
+    document.getElementById('musicPlAddDir').addEventListener('click', musicAddDirToPlaylist);
+    document.getElementById('musicPlAddCur').addEventListener('click', musicAddCurrentToPlaylist);
+    document.getElementById('musicPlDel').addEventListener('click', musicDeletePlaylist);
+    // 启动时恢复循环模式、播放列表下拉框，以及上次选中的播放列表（只装进队列，不自动播）
+    musicApplyLoop();
+    musicRenderPlaylists();
+    (() => {
+        const pl = musicFindPlaylist(music.playlistId);
+        if (pl) {
+            music.queue = pl.tracks.slice();
+            music.index = -1;
+        }
+    })();
+    /** 拖进度条的状态：拖动中只动滑块 + 左边的时间预览，松手（change）才真正跳进度。
+     *  以前 input 里每动一下就改 currentTime，FLAC 这类文件每次跳都要重新 Range 请求 / 解码，
+     *  加上 timeupdate 每 ~250ms 又把滑块拽回实际播放位置，拖起来就是一跳一跳的、拖不到想去的位置 */
+    let musicSeeking = false;
+
+    function musicSeekTarget() {
+        const dur = musicAudio.duration || 0;
+        if (!(dur > 0)) return -1;
+        return (Number(musicSeekEl.value) / 1000) * dur;
+    }
+
+    function musicSeekPreview() {
+        const target = musicSeekTarget();
+        if (target >= 0) musicCurEl.textContent = watchFmtTime(target);
+    }
+
+    function musicSeekCommit() {
+        const target = musicSeekTarget();
+        if (target < 0) {
+            musicSeeking = false;
+            return;
+        }
+        musicSeeking = false;
+        try {
+            musicAudio.currentTime = target;
+        } catch (err) {
+            // 还没就绪就先不跳
+        }
+    }
+
+    musicAudio.addEventListener('play', () => {
+        musicPlayEl.classList.add('playing');
+        // 网页开始放时如果 foobar2000 正在放，先让 foobar 暂停，避免两边同时出声
+        if (musicFoobarLast && musicFoobarLast.reachable !== false && musicFoobarLast.state === 'playing') {
+            musicFoobarLast = Object.assign({}, musicFoobarLast, { state: 'paused' });
+            fetch(MUSIC_BRIDGE + '/foobar?c=pause', { cache: 'no-store' }).catch(() => {});
+        }
+    });
+    musicAudio.addEventListener('pause', () => { musicPlayEl.classList.remove('playing'); });
     musicAudio.addEventListener('timeupdate', () => {
         const dur = musicAudio.duration || 0;
-        musicCurEl.textContent = watchFmtTime(musicAudio.currentTime || 0);
         musicDurEl.textContent = watchFmtTime(dur);
+        // 拖动中滑块和左边时间以手为准，不让播放进度把滑块拽回去
+        if (musicSeeking) return;
+        musicCurEl.textContent = watchFmtTime(musicAudio.currentTime || 0);
         if (dur > 0) musicSeekEl.value = String(Math.round((musicAudio.currentTime / dur) * 1000));
     });
     musicAudio.addEventListener('ended', () => {
-        if (music.loop) musicStep(1);
-        else musicPlayEl.textContent = '▶';
+        if (music.loop === 'one') {
+            // 单曲循环：这首重头再放
+            musicAudio.currentTime = 0;
+            musicAudio.play().catch(() => {});
+            return;
+        }
+        if (music.loop === 'list') musicStep(1);
+        else musicPlayEl.classList.remove('playing');
     });
+    // 拖动进度条自己接管指针事件：按在条上任意位置都能直接拖（不依赖原生滑块那点小拇指的拖动手感），
+    // 拖动中只改滑块和时间预览，松手才真正跳一次进度；鼠标 / 触屏都跟手
+    let musicSeekDrag = null;
+
+    function musicSeekValueFromX(clientX) {
+        const rect = musicSeekEl.getBoundingClientRect();
+        if (!rect.width) return;
+        // 两端各留出拇指一半的宽度（8px），和原生滑块的可移动范围一致
+        const pad = 8;
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left - pad) / Math.max(1, rect.width - pad * 2)));
+        musicSeekEl.value = String(Math.round(ratio * 1000));
+        musicSeekPreview();
+    }
+
+    musicSeekEl.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        musicSeeking = true;
+        musicSeekDrag = event.pointerId;
+        try { musicSeekEl.focus({ preventScroll: true }); } catch (err) { /* 忽略 */ }
+        try { musicSeekEl.setPointerCapture(event.pointerId); } catch (err) { /* 捕获不了也不影响 */ }
+        musicSeekValueFromX(event.clientX);
+        event.preventDefault();
+    });
+    musicSeekEl.addEventListener('pointermove', event => {
+        if (musicSeekDrag === null || event.pointerId !== musicSeekDrag) return;
+        musicSeekValueFromX(event.clientX);
+        event.preventDefault();
+    });
+    const endMusicSeekDrag = event => {
+        if (musicSeekDrag === null || (event && event.pointerId !== undefined && event.pointerId !== musicSeekDrag)) return;
+        musicSeekDrag = null;
+        if (event && event.pointerId !== undefined) {
+            try { musicSeekEl.releasePointerCapture(event.pointerId); } catch (err) { /* 忽略 */ }
+        }
+        musicSeekCommit();
+    };
+    musicSeekEl.addEventListener('pointerup', endMusicSeekDrag);
+    musicSeekEl.addEventListener('pointercancel', endMusicSeekDrag);
+    musicSeekEl.addEventListener('lostpointercapture', endMusicSeekDrag);
     musicSeekEl.addEventListener('input', () => {
-        const dur = musicAudio.duration || 0;
-        if (dur > 0) musicAudio.currentTime = (Number(musicSeekEl.value) / 1000) * dur;
+        // 只剩键盘方向键会走这里（没有 pointerdown）：直接当作一次跳转
+        if (musicSeekDrag === null) {
+            musicSeekPreview();
+            musicSeekCommit();
+        }
     });
     try {
-        const savedVolume = Number(localStorage.getItem(MUSIC_VOLUME_KEY));
-        if (savedVolume >= 0 && savedVolume <= 100) musicVolumeEl.value = String(savedVolume);
+        const rawVolume = localStorage.getItem(MUSIC_VOLUME_KEY);
+        const savedVolume = rawVolume === null ? NaN : Number(rawVolume);
+        if (Number.isFinite(savedVolume) && savedVolume >= 0 && savedVolume <= 100) musicVolumeEl.value = String(savedVolume);
     } catch (err) {
         // 隐私模式下读不了就用默认音量
     }
-    musicAudio.volume = Number(musicVolumeEl.value) / 100;
-    musicVolumeEl.addEventListener('input', () => {
+    function musicVolumeApply() {
         musicAudio.volume = Number(musicVolumeEl.value) / 100;
         try { localStorage.setItem(MUSIC_VOLUME_KEY, musicVolumeEl.value); } catch (err) { /* 忽略 */ }
+    }
+    musicVolumeApply();
+    // 音量条也自己接管指针事件：按在条上任意位置就能直接跟手拖（和进度条同一套手感），
+    // 不依赖原生滑块那点小拇指的拖动手感；拖出条外也继续跟手，触屏同样可用
+    let musicVolDrag = null;
+
+    function musicVolValueFromX(clientX) {
+        const rect = musicVolumeEl.getBoundingClientRect();
+        if (!rect.width) return;
+        const pad = 8;
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left - pad) / Math.max(1, rect.width - pad * 2)));
+        musicVolumeEl.value = String(Math.round(ratio * 100));
+        musicVolumeApply();
+    }
+
+    musicVolumeEl.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        musicVolDrag = event.pointerId;
+        try { musicVolumeEl.focus({ preventScroll: true }); } catch (err) { /* 忽略 */ }
+        try { musicVolumeEl.setPointerCapture(event.pointerId); } catch (err) { /* 捕获不了也不影响 */ }
+        musicVolValueFromX(event.clientX);
+        event.preventDefault();
+    });
+    musicVolumeEl.addEventListener('pointermove', event => {
+        if (musicVolDrag === null || event.pointerId !== musicVolDrag) return;
+        musicVolValueFromX(event.clientX);
+        event.preventDefault();
+    });
+    const endMusicVolDrag = event => {
+        if (musicVolDrag === null || (event && event.pointerId !== undefined && event.pointerId !== musicVolDrag)) return;
+        musicVolDrag = null;
+        if (event && event.pointerId !== undefined) {
+            try { musicVolumeEl.releasePointerCapture(event.pointerId); } catch (err) { /* 忽略 */ }
+        }
+    };
+    musicVolumeEl.addEventListener('pointerup', endMusicVolDrag);
+    musicVolumeEl.addEventListener('pointercancel', endMusicVolDrag);
+    musicVolumeEl.addEventListener('lostpointercapture', endMusicVolDrag);
+    musicVolumeEl.addEventListener('input', () => {
+        // 只剩键盘方向键 / 无障碍接口会走这里（没有 pointerdown）：直接应用音量
+        if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=108"></script>
+    <script src="./live2d/autoload.js?v=122"></script>
 </body>
 </html>

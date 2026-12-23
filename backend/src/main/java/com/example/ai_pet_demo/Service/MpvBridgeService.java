@@ -110,7 +110,7 @@ public class MpvBridgeService {
         }
 
         boolean launched = false;
-        for (String python : List.of("python", "py")) {
+        for (String python : List.of("pythonw", "pyw", "python", "py")) {
             if (spawn(python, script)) {
                 launched = true;
                 if (waitForPort()) {
@@ -131,12 +131,14 @@ public class MpvBridgeService {
         return result;
     }
 
-    /** 用 cmd start 起一个独立窗口跑脚本；能起进程就算成功 */
+    /** 起后台 python 进程跑脚本：优先 pythonw / pyw（GUI 版解释器，没有控制台窗口），
+     *  没有才退回 python / py；直接起子进程、输出丢弃，不再经 `cmd /c start`，否则每次拉起都会弹一个命令行窗口 */
     private boolean spawn(String python, Path script) {
         try {
-            new ProcessBuilder("cmd", "/c", "start", "", python, script.toString())
+            new ProcessBuilder(python, script.toString())
                     .directory(script.getParent().toFile())
-                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
             return true;
         } catch (IOException e) {

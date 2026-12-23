@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,25 +31,38 @@ public class VoiceConfigService {
 
     /**
      * 单个情绪的合成参数，每一项都可以留空（留空 = 用 GPT-SoVITS 的默认值）。
-     * - file：这个情绪目录里挑哪条 wav 当参考音频（留空 = 按文件名排序的第一条）
+     * - file：这个情绪目录里挑哪条 wav 当主参考音频（留空 = 按文件名排序的第一条）
      * - promptText：参考文本（留空 = 用 wav 文件名，沿用「文件名就是参考文本」的约定）
+     * - auxFiles：副参考音频（该情绪目录里的若干条 wav 文件名，可多选），对应 api_v2.py 的
+     *   aux_ref_audio_paths，用来做多音色融合；留空就不传
      * - 其余对应 api_v2.py /tts 的同名参数：speed_factor / top_k / top_p / temperature /
      *   repetition_penalty / fragment_interval / seed
      */
-    public record EmotionParams(String file, String promptText, Double speedFactor, Integer topK, Double topP,
-                                Double temperature, Double repetitionPenalty, Double fragmentInterval, Integer seed) {
+    public record EmotionParams(String file, String promptText, List<String> auxFiles, Double speedFactor, Integer topK,
+                                Double topP, Double temperature, Double repetitionPenalty, Double fragmentInterval,
+                                Integer seed) {
 
         /** 一项都没填的占位值：什么都不覆盖 */
-        public static final EmotionParams EMPTY = new EmotionParams("", "", null, null, null, null, null, null, null);
+        public static final EmotionParams EMPTY = new EmotionParams("", "", List.of(), null, null, null, null, null, null, null);
 
         public EmotionParams {
             file = file == null ? "" : file.trim();
             promptText = promptText == null ? "" : promptText.trim();
+            List<String> copy = new ArrayList<>();
+            if (auxFiles != null) {
+                for (String name : auxFiles) {
+                    String value = name == null ? "" : name.trim();
+                    if (!value.isEmpty() && !copy.contains(value)) {
+                        copy.add(value);
+                    }
+                }
+            }
+            auxFiles = Collections.unmodifiableList(copy);
         }
 
         public boolean isEmpty() {
-            return file.isEmpty() && promptText.isEmpty() && speedFactor == null && topK == null && topP == null
-                    && temperature == null && repetitionPenalty == null && fragmentInterval == null && seed == null;
+            return file.isEmpty() && promptText.isEmpty() && auxFiles.isEmpty() && speedFactor == null && topK == null
+                    && topP == null && temperature == null && repetitionPenalty == null && fragmentInterval == null && seed == null;
         }
 
         /** 给页面看的形态：没填的项给 null，页面输入框就显示占位符 */
@@ -55,6 +70,7 @@ public class VoiceConfigService {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("file", file);
             map.put("promptText", promptText);
+            map.put("auxFiles", auxFiles);
             map.put("speedFactor", speedFactor);
             map.put("topK", topK);
             map.put("topP", topP);
@@ -167,6 +183,7 @@ public class VoiceConfigService {
     private static final int MAX_EMOTION_ROOT = 600;
     private static final int MAX_EMOTION_NAME = 30;
     private static final int MAX_EMOTION_FILE = 260;
+    private static final int MAX_AUX_FILES = 8;
     private static final int MAX_TTS_ROOT = 300;
 
     /** GPT-SoVITS v2 以上支持的语言代码 */
@@ -303,6 +320,17 @@ public class VoiceConfigService {
         if (params.promptText().length() > MAX_PROMPT) {
             throw new IllegalArgumentException(label + "参考文本太长");
         }
+        if (params.auxFiles().size() > MAX_AUX_FILES) {
+            throw new IllegalArgumentException(label + "副参考音频最多选 " + MAX_AUX_FILES + " 条");
+        }
+        for (String aux : params.auxFiles()) {
+            if (aux.length() > MAX_EMOTION_FILE) {
+                throw new IllegalArgumentException(label + "副参考音频文件名太长");
+            }
+            if (aux.contains("/") || aux.contains("\\") || aux.contains("..")) {
+                throw new IllegalArgumentException(label + "副参考音频只填这个情绪目录里的文件名，不要带路径");
+            }
+        }
         range(params.speedFactor(), 0.5, 2.5, label + "语速（speed_factor）");
         range(params.topP(), 0.01, 1, label + "top_p");
         range(params.temperature(), 0.01, 2, label + "temperature");
@@ -336,6 +364,7 @@ public class VoiceConfigService {
             EmotionParams params = new EmotionParams(
                     trim(text(p.get("file"))),
                     trim(text(p.get("promptText"))),
+                    names(p.get("auxFiles")),
                     num(p.get("speedFactor")),
                     integer(p.get("topK")),
                     num(p.get("topP")),
@@ -367,6 +396,7 @@ public class VoiceConfigService {
             EmotionParams params = new EmotionParams(
                     trim(p.path("file").asText("")),
                     trim(p.path("promptText").asText("")),
+                    names(p.path("auxFiles")),
                     nodeNum(p.path("speedFactor")),
                     nodeInt(p.path("topK")),
                     nodeNum(p.path("topP")),
@@ -376,6 +406,34 @@ public class VoiceConfigService {
                     nodeInt(p.path("seed")));
             if (!params.isEmpty()) {
                 result.put(name, params);
+            }
+        }
+        return result;
+    }
+
+    /** 页面提交的文件名列表（副参考音频）：普通集合 */
+    private static List<String> names(Object raw) {
+        List<String> result = new ArrayList<>();
+        if (raw instanceof Iterable<?> items) {
+            for (Object item : items) {
+                String name = trim(text(item));
+                if (!name.isEmpty()) {
+                    result.add(name);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** 从 voice-config.json 里读文件名列表（副参考音频） */
+    private static List<String> names(JsonNode node) {
+        List<String> result = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode item : node) {
+                String name = trim(item.asText(""));
+                if (!name.isEmpty()) {
+                    result.add(name);
+                }
             }
         }
         return result;

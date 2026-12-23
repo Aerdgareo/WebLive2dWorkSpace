@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,7 +44,7 @@ public class VoiceService {
 
     /** 选完参考音频、截好句子的那份参数，整段合成和流式合成共用 */
     private record Plan(String say, String refAudio, String promptText, String emotion,
-                        VoiceConfigService.EmotionParams tune) {
+                        VoiceConfigService.EmotionParams tune, List<String> auxAudio) {
     }
 
     /** 一次最多读这么多字，太长的一句话截断，免得合成等太久 */
@@ -145,12 +146,13 @@ public class VoiceService {
         String promptText = voice.promptText();
         String usedEmotion = "";
         VoiceConfigService.EmotionParams tune = VoiceConfigService.EmotionParams.EMPTY;
+        List<String> auxAudio = new ArrayList<>();
         if (voice.emotionOn() && !voice.emotionRoot().isBlank()) {
             Map<String, List<String>> material = emotionService.scan(voice.emotionRoot());
             String picked = pick(voice, say, emotion, material);
             if (!picked.isBlank()) {
                 List<String> files = material.get(picked);
-                // 这个情绪配了详细参数就用它：挑哪条 wav、参考文本、语速和采样参数
+                // 这个情绪配了详细参数就用它：挑哪条 wav、参考文本、副参考音频、语速和采样参数
                 VoiceConfigService.EmotionParams configured = voice.emotionParams().get(picked);
                 if (configured != null) {
                     tune = configured;
@@ -160,6 +162,12 @@ public class VoiceService {
                     file = tune.file();
                 }
                 refAudio = Path.of(voice.emotionRoot().trim(), picked, file).toString();
+                // 副参考音频：只认这个情绪目录里还存在的 wav，按配置顺序拼成完整路径
+                for (String aux : tune.auxFiles()) {
+                    if (files.contains(aux)) {
+                        auxAudio.add(Path.of(voice.emotionRoot().trim(), picked, aux).toString());
+                    }
+                }
                 // 没有配套 txt：wav 文件名本身就是参考文本；情绪参数里填了参考文本就用填的
                 promptText = !tune.promptText().isBlank()
                         ? tune.promptText()
@@ -174,7 +182,7 @@ public class VoiceService {
         if (say.length() > MAX_TTS_CHARS) {
             say = shorten(say);
         }
-        return new Plan(say, refAudio, promptText, usedEmotion, tune);
+        return new Plan(say, refAudio, promptText, usedEmotion, tune, auxAudio);
     }
 
     /** 拼 /tts 的地址；streamingMode 传 "false" 是整段，"2" 是流式（3 更快但音质更低） */
@@ -188,6 +196,10 @@ public class VoiceService {
                 .append("&streaming_mode=").append(streamingMode);
         if (!plan.promptText().isBlank()) {
             url.append("&prompt_text=").append(encode(plan.promptText()));
+        }
+        // 副参考音频：api_v2.py 的 aux_ref_audio_paths 是列表，GET 查询串用重复的同名参数传
+        for (String aux : plan.auxAudio()) {
+            url.append("&aux_ref_audio_paths=").append(encode(aux));
         }
         // 情绪自己的详细参数：填了哪项传哪项，没填的留给 GPT-SoVITS 的默认值
         VoiceConfigService.EmotionParams tune = plan.tune();

@@ -47,19 +47,6 @@ VIDEO_TYPES = {
     '.ts', '.wmv', '.mpg', '.mpeg', '.3gp', '.rmvb', '.rm',
 }
 
-# 音乐控制台列的音频格式
-AUDIO_TYPES = {
-    '.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.wma', '.ape',
-}
-
-# foobar2000：只用来转发播放指令（没有插件读不到曲目/进度）
-FOOBAR_CANDIDATES = (
-    r'D:\Program Files\foobar2000\foobar2000.exe',
-    r'C:\Program Files\foobar2000\foobar2000.exe',
-    r'C:\Program Files (x86)\foobar2000\foobar2000.exe',
-)
-FOOBAR_COMMANDS = {'play', 'pause', 'playpause', 'next', 'prev', 'stop'}
-
 # 外挂字幕：/subtitle 转成 WebVTT（旧链路），/subtitles 直接返回样式表 + 台词给页面自己画
 SUB_TYPES = ('.vtt', '.srt', '.ass', '.ssa')
 
@@ -77,14 +64,6 @@ def find_mpv():
         if os.path.isfile(cand):
             return cand
     for cand in (r'C:\Program Files\mpv\mpv.exe',):
-        if os.path.isfile(cand):
-            return cand
-    return None
-
-
-def find_foobar():
-    """找 foobar2000：只认约定路径，找到就能转发播放指令。"""
-    for cand in FOOBAR_CANDIDATES:
         if os.path.isfile(cand):
             return cand
     return None
@@ -715,7 +694,7 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.isdir(target):
             self._send_json({'ok': False, 'error': '目录不存在: ' + target}, 404)
             return
-        wanted = SUB_TYPES if kind == 'sub' else (AUDIO_TYPES if kind == 'audio' else VIDEO_TYPES)
+        wanted = SUB_TYPES if kind == 'sub' else VIDEO_TYPES
         full = os.path.abspath(target)
         dirs, files = [], []
         try:
@@ -751,25 +730,6 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({'ok': False, 'error': err}, 500)
             return
         self._send_bytes(data, 'image/jpeg')
-
-    def _send_foobar(self, cmd):
-        """把一条指令转给 foobar2000（走它自己的命令行参数）。
-        只能控制播放/暂停/上下曲/停止；曲目名和进度读不回来（要装 foo_httpcontrol 之类插件）。"""
-        exe = find_foobar()
-        cmd = (cmd or '').strip().lower()
-        if not exe:
-            self._send_json({'ok': False, 'found': False, 'error': '没找到 foobar2000'})
-            return
-        if cmd not in FOOBAR_COMMANDS:
-            self._send_json({'ok': False, 'found': True, 'error': '不支持的指令: ' + cmd}, 400)
-            return
-        try:
-            subprocess.Popen([exe, '/' + cmd], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)
-        except OSError as exc:
-            self._send_json({'ok': False, 'found': True, 'error': str(exc)}, 500)
-            return
-        self._send_json({'ok': True, 'found': True, 'command': cmd})
 
     def _find_subtitle(self, video):
         """同名的 .vtt / .srt / .ass 先找，找不到再找同前缀带语言后缀的。"""
@@ -1071,10 +1031,6 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == '/browse':
             self._send_browse((query.get('dir') or [''])[0], (query.get('kind') or ['video'])[0])
-            return
-
-        if route == '/foobar':
-            self._send_foobar((query.get('c') or [''])[0])
             return
 
         if route == '/capture':
