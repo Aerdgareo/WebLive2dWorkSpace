@@ -1280,6 +1280,30 @@
             margin-top: 8px;
         }
         .msg-opened[hidden] { display: none; }
+
+        /* 生图进度卡：🎨 转圈等待，完成/失败变 ✅/❌ 定格 */
+        .img-progress {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            max-width: 100%;
+            padding: 7px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--t-white-a-06);
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .img-progress[hidden] { display: none; }
+        .img-progress .img-progress-icon { flex: 0 0 auto; font-size: 14px; }
+        .img-progress.run .img-progress-icon { display: inline-block; animation: imgProgressSpin 1.2s linear infinite; }
+        .img-progress .img-progress-text { min-width: 0; overflow-wrap: anywhere; }
+        .img-progress .img-progress-time { flex: 0 0 auto; opacity: .55; font-variant-numeric: tabular-nums; }
+        .img-progress.ok { border-color: var(--ok-line, #7fc793); background: var(--ok-bg, rgba(90, 190, 125, .08)); }
+        .img-progress.bad { border-color: var(--danger-line, #e79a9a); background: var(--bad-bg, rgba(224, 92, 92, .08)); }
+        @keyframes imgProgressSpin { to { transform: rotate(360deg); } }
         .open-card {
             display: flex;
             align-items: center;
@@ -11541,11 +11565,17 @@
 
         // AI 回复下方：清月用 openFile 打开给用户看的文件卡片
         let opened = null;
+        let imgProg = null;
         if (msg.role === "ai") {
             opened = document.createElement('div');
             opened.className = 'msg-opened';
             opened.hidden = true;
             wrap.appendChild(opened);
+            // 生图进度卡：出图这种长任务不给个进度，用户只能干等
+            imgProg = document.createElement('div');
+            imgProg.className = 'img-progress';
+            imgProg.hidden = true;
+            wrap.appendChild(imgProg);
         }
 
         if (msg.role !== "system") {
@@ -11612,7 +11642,7 @@
         el.appendChild(wrap);
         chatBox.appendChild(el);
 
-        msg.el = { root: el, bubble, think, thinkBody, thinkState, extra, actions, opened };
+        msg.el = { root: el, bubble, think, thinkBody, thinkState, extra, actions, opened, imgProg };
         paintMessage(msg);
         scrollToBottom(true);
         scheduleChatRailRefresh();
@@ -11851,6 +11881,43 @@
     }
 
     /** 增量渲染 AI 消息下「清月打开的文件」卡片 */
+    /** 生图进度卡：进行中秒数每秒自跳，完成/失败定格并停表 */
+    function paintImgProgress(msg) {
+        const el = msg.el;
+        if (!el || !el.imgProg) return;
+        const st = msg.imgProgress;
+        if (!st) {
+            el.imgProg.hidden = true;
+            return;
+        }
+        if (msg.imgTimer) { clearInterval(msg.imgTimer); msg.imgTimer = null; }
+        el.imgProg.hidden = false;
+        const running = st.stage !== 'done' && st.stage !== 'fail';
+        el.imgProg.classList.toggle('run', running);
+        el.imgProg.classList.toggle('ok', st.stage === 'done');
+        el.imgProg.classList.toggle('bad', st.stage === 'fail');
+        const icon = document.createElement('span');
+        icon.className = 'img-progress-icon';
+        icon.textContent = st.stage === 'done' ? '✅' : st.stage === 'fail' ? '❌' : '🎨';
+        const text = document.createElement('span');
+        text.className = 'img-progress-text';
+        const time = document.createElement('span');
+        time.className = 'img-progress-time';
+        el.imgProg.replaceChildren(icon, text, time);
+        const render = () => {
+            const started = msg.imgStartAt || Date.now();
+            const secs = st.seconds != null && (st.stage === 'done' || st.stage === 'fail')
+                ? st.seconds
+                : Math.round((Date.now() - started) / 1000);
+            text.textContent = st.text || '正在生成图片';
+            time.textContent = (st.stage === 'done' || st.stage === 'fail') ? '' : '已等待 ' + secs + 's';
+        };
+        render();
+        if (st.stage !== 'done' && st.stage !== 'fail') {
+            msg.imgTimer = setInterval(render, 1000);
+        }
+    }
+
     function paintMessageOpened(msg) {
         const box = msg.el && msg.el.opened;
         if (!box) return;
@@ -13991,6 +14058,13 @@
             msg.tools.push(payload);
             paintMessage(msg);
             markBusy(msg, "正在调用工具…");
+        } else if (event.name === "imgprogress") {
+            // 生图进度：start → run（每 5 秒一跳）→ done / fail
+            if (payload.stage === "start") msg.imgStartAt = Date.now();
+            msg.imgProgress = { stage: payload.stage || "run", text: payload.text || "", seconds: payload.seconds };
+            paintImgProgress(msg);
+            markBusy(msg, payload.stage === "done" ? "出图完成"
+                : payload.stage === "fail" ? "出图失败" : "正在生成图片…");
         } else if (event.name === "open") {
             const list = msg.opened || (msg.opened = []);
             const url = payload.url ? (API_BASE + payload.url) : '';
@@ -14002,8 +14076,10 @@
                 openFilePreview(item);
             }
         } else if (event.name === "error") {
+            if (msg.imgTimer) { clearInterval(msg.imgTimer); msg.imgTimer = null; }
             msg.error = payload.message || "请求失败";
         } else if (event.name === "done") {
+            if (msg.imgTimer) { clearInterval(msg.imgTimer); msg.imgTimer = null; }
             msg.done = true;
         }
     }
@@ -21667,6 +21743,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=144"></script>
+    <script src="./live2d/autoload.js?v=145"></script>
 </body>
 </html>

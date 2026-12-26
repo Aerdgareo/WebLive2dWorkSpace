@@ -44,8 +44,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -737,6 +741,14 @@ public class ChatStreamController {
                     totalToolCalls++;
                     String result;
                     String toolSummary = summarize(call);
+                    boolean imgGen = isImageGenCall(call);
+                    long imgStart = imgGen ? System.currentTimeMillis() : 0;
+                    if (imgGen) {
+                        // 生图是长任务：先给个准话，别让用户对着黑盒干等
+                        send(emitter, "imgprogress", Map.of(
+                                "stage", "start",
+                                "text", "开始生成图片：任务已交给 ComfyUI，一般 20~60 秒出图，稍等一下～"));
+                    }
                     if (loopGuardTriggered || repeat >= LOOP_GUARD_REPEAT || totalToolCalls > maxToolCalls) {
                         if (!loopGuardTriggered) {
                             loopGuardTriggered = true;
@@ -746,8 +758,37 @@ public class ChatStreamController {
                         // 不重复执行；但 tool 消息仍要与 tool_call_id 严格配对，否则接口会报错
                         result = "（检测到重复/过量工具调用，已跳过执行；请基于已有结果直接用中文回答用户，不要再调用工具。）";
                         toolSummary = toolSummary + "（已跳过）";
+                    } else if (imgGen) {
+                        // 丢进线程池跑，主线程每 5 秒推一次「还在画」的进度
+                        Future<String> pending = executor.submit(() -> execute(call));
+                        result = null;
+                        while (result == null) {
+                            try {
+                                result = pending.get(5, TimeUnit.SECONDS);
+                            } catch (TimeoutException te) {
+                                long elapsed = (System.currentTimeMillis() - imgStart) / 1000;
+                                send(emitter, "imgprogress", Map.of(
+                                        "stage", "run",
+                                        "seconds", elapsed,
+                                        "text", "还在画…已等待 " + elapsed + " 秒"));
+                            } catch (ExecutionException ee) {
+                                result = "命令执行失败：" + (ee.getCause() == null ? "未知错误" : ee.getCause().getMessage());
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                result = "命令执行失败：被中断";
+                            }
+                        }
                     } else {
                         result = execute(call);
+                    }
+                    if (imgGen && result != null) {
+                        long elapsed = (System.currentTimeMillis() - imgStart) / 1000;
+                        boolean ok = result.contains("prompt_id") || result.startsWith("退出码：0");
+                        send(emitter, "imgprogress", Map.of(
+                                "stage", ok ? "done" : "fail",
+                                "seconds", elapsed,
+                                "text", ok ? "出图完成（用时 " + elapsed + " 秒）"
+                                        : "出图没成功（用时 " + elapsed + " 秒），具体原因见思考过程"));
                     }
                     send(emitter, "tool", toolEvent(call, toolSummary, result));
                     if ("openFile".equals(call.name) && result.startsWith("已在页面上打开")) {
@@ -1031,6 +1072,17 @@ public class ChatStreamController {
     }
 
     /** 给前端展示的工具调用摘要，例如「读取文件 · D:/data/a.txt」 */
+    /** ComfyUI 生图判定：跑 comfyui-skill run 或技能里的 run_workflow_args.js run（validate / server status 不算） */
+    private static final Pattern RUN_WORD = Pattern.compile("\\brun\\b", Pattern.CASE_INSENSITIVE);
+
+    private boolean isImageGenCall(ToolCall call) {
+        if (!"runCommand".equals(call.name)) return false;
+        String args = call.arguments.toString().toLowerCase();
+        if (!RUN_WORD.matcher(args).find()) return false;
+        // \brun\b 不会匹配 run_workflow_args 里的 run，所以带这个词或 comfyui 字样的才算真出图
+        return args.contains("comfyui") || args.contains("run_workflow_args");
+    }
+
     private String summarize(ToolCall call) {
         String arguments = call.arguments.toString().trim();
         if (arguments.isEmpty() || "{}".equals(arguments)) {
