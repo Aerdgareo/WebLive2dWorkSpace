@@ -4119,6 +4119,48 @@
         }
         .context-pop-tip { margin: 8px 0 0; font-size: 11px; color: var(--ink-3); }
 
+        /* Token 消耗与余额：上下文弹窗里的三行统计 */
+        .context-pop-sep { height: 1px; background: var(--line); margin: 10px 0 8px; }
+        .ctx-stat-row {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+            padding: 3px 0;
+            font-size: 11.5px;
+            color: var(--ink-2);
+        }
+        .ctx-stat-row span { flex: 0 0 auto; color: var(--ink-3); }
+        .ctx-stat-row b {
+            flex: 0 0 auto;
+            font-size: 12.5px;
+            font-variant-numeric: tabular-nums;
+            color: var(--ink);
+        }
+        .ctx-stat-row i {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-style: normal;
+            font-size: 10.5px;
+            color: var(--ink-3);
+            text-align: right;
+        }
+        .ctx-balance-refresh {
+            flex: 0 0 auto;
+            padding: 1px 7px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: transparent;
+            color: var(--ink-2);
+            font-size: 10.5px;
+            cursor: pointer;
+            transition: background-color 0.15s, color 0.15s;
+        }
+        .ctx-balance-refresh:hover { color: var(--accent); background: var(--t-ink-a-005); }
+        .ctx-balance-tip { margin: 6px 0 0; font-size: 10.5px; color: var(--ink-3); }
+
         .composer-shell {
             background-color: var(--t-surf-f2f3f7);
             border: 1px solid transparent;
@@ -4237,6 +4279,28 @@
         }
 
         .send-btn .send-icon { width: 16px; height: 16px; }
+
+        /* 暂停对话按钮：忙/暂停/有排队时出现在发送键旁边，工作区和看板娘输入条共用 */
+        .pause-btn {
+            flex: 0 0 auto;
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            color: var(--ink-2);
+            background: transparent;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background-color 0.15s, color 0.15s, transform 0.12s;
+        }
+        .pause-btn svg { width: 17px; height: 17px; }
+        .pause-btn:hover { background: var(--t-ink-a-006); color: var(--ink); }
+        .pause-btn:active { transform: scale(0.92); }
+        .pause-btn.paused { color: var(--accent); }
+        .pause-btn[hidden] { display: none; }
+        .pet-bar .pause-btn { width: 34px; height: 34px; margin-bottom: 0; }
 
         .send-btn:not(:disabled):hover {
             filter: brightness(1.05);
@@ -4391,6 +4455,10 @@
             transition: background-color 0.15s;
         }
         .queue-item:hover { background: var(--t-ink-a-004); }
+        /* 拖拽排序时的视觉反馈：拖着的半透明，落点上下缘画一条主题色细线 */
+        .queue-item.dragging { opacity: 0.45; background: var(--t-ink-a-006); }
+        .queue-item.drag-before { box-shadow: 0 -2px 0 0 var(--accent); }
+        .queue-item.drag-after { box-shadow: 0 2px 0 0 var(--accent); }
 
         .queue-grip {
             flex: 0 0 auto;
@@ -4399,7 +4467,9 @@
             width: 16px;
             color: var(--ink-3);
             opacity: 0.8;
+            cursor: grab;
         }
+        .queue-grip:active { cursor: grabbing; }
         .queue-grip svg { width: 14px; height: 14px; }
 
         .queue-text {
@@ -6227,6 +6297,9 @@
                     <svg aria-hidden="true"><use href="#icon-mic"/></svg>
                 </button>
                 <div class="composer-input is-empty" id="keyword" contenteditable="true" role="textbox" aria-multiline="true" aria-label="输入消息" spellcheck="false" autocapitalize="off" autocomplete="off" data-placeholder="和清月说点什么…"></div>
+                <button class="pause-btn" id="pauseBtn" type="button" title="暂停对话" aria-label="暂停对话" hidden>
+                    <svg aria-hidden="true"><use href="#icon-pause" id="pauseBtnIcon"/></svg>
+                </button>
                 <button class="send-btn" id="sendBtn" type="submit" aria-label="发送消息">
                     <svg class="send-icon" aria-hidden="true"><use href="#icon-send"/></svg>
                 </button>
@@ -6265,6 +6338,15 @@
             <button type="button" data-k="600">600K</button>
             <button type="button" data-k="1000">1M</button>
         </div>
+        <div class="context-pop-sep" aria-hidden="true"></div>
+        <div class="context-pop-title">Token 消耗与余额</div>
+        <div class="ctx-stat-row"><span>累计消耗</span><b id="ctxTokenGlobal">0</b><i>全部对话</i></div>
+        <div class="ctx-stat-row"><span>当前对话</span><b id="ctxTokenConv">0</b><i id="ctxTokenConvName"></i></div>
+        <div class="ctx-stat-row ctx-balance-row">
+            <span>接口余额</span><b id="ctxBalance">—</b>
+            <button type="button" class="ctx-balance-refresh" id="ctxBalanceRefresh" title="重新查询余额">刷新</button>
+        </div>
+        <p class="ctx-balance-tip" id="ctxBalanceTip">打开这里时自动查询一次（DeepSeek 风格接口支持，其它接口可能不支持）</p>
         <p class="context-pop-tip" id="contextLimitTip">只调整占用百分比的基准，不改变模型实际窗口</p>
     </div>
 
@@ -6389,6 +6471,9 @@
             <svg aria-hidden="true"><use href="#icon-speaker"/></svg>
         </button>
         <input class="pet-input" id="petInput" type="text" placeholder="和清月说点什么…" autocomplete="off">
+        <button class="mic-btn pause-btn" id="petPauseBtn" type="button" title="暂停对话" aria-label="暂停对话" hidden>
+            <svg aria-hidden="true"><use href="#icon-pause" id="petPauseBtnIcon"/></svg>
+        </button>
         <button class="send-btn" type="submit" aria-label="发送">
             <svg class="send-icon" aria-hidden="true"><use href="#icon-send"/></svg>
         </button>
@@ -7342,6 +7427,9 @@
     const queueHead = document.getElementById('queueHead');
     const queueLabel = document.getElementById('queueLabel');
     const queueChips = document.getElementById('queueChips');
+    /** 暂停对话按钮：工作区输入条和看板娘输入条各一个 */
+    const pauseBtn = document.getElementById('pauseBtn');
+    const petPauseBtn = document.getElementById('petPauseBtn');
     const queueClear = document.getElementById('queueClear');
     const themeBtn = document.getElementById('themeBtn');
     const themeIconUse = document.getElementById('themeIconUse');
@@ -7618,6 +7706,11 @@
     /** 消息等待队列：每条对话各自排队，当前回答结束后按顺序逐条发 */
     const messageQueues = {};
     const MAX_MESSAGE_QUEUE = 10;
+    /**
+     * 每条对话各自的暂停状态（conversationId -> true）：
+     * 暂停时正在回答的那条被打断（已吐出的字保留），队列里剩下的不发，新消息也只排队；点继续再往下走。
+     */
+    const pausedConvs = new Set();
 
     /** 后端是否在线：每 15 秒探一次，头像右下角的点跟着变色 */
     let backendOnline = true;
@@ -12294,8 +12387,48 @@
         statusText.title = isBusy || backendOnline
             ? ""
             : "双击项目根目录的「一键启动.bat」把后端拉起来";
+        if (pausedConvs.has(activeId)) {
+            statusText.textContent = "已暂停 · 回答和队列都停着，点暂停键继续"
+                + (queued ? ` · 队列 ${queued} 条` : '');
+        }
+        syncPauseButtons(activeId);
         renderMessageQueue();
         renderBackgroundTasks();
+    }
+
+    /** 暂停按钮的显隐和图标：忙 / 暂停 / 有排队时出现在发送键旁 */
+    function syncPauseButtons(activeId) {
+        const paused = pausedConvs.has(activeId);
+        const show = paused || busyConvs.has(activeId) || (messageQueues[activeId] || []).length > 0;
+        for (const btn of [pauseBtn, petPauseBtn]) {
+            if (!btn) continue;
+            btn.hidden = !show;
+            btn.classList.toggle('paused', paused);
+            const icon = btn.querySelector('use');
+            if (icon) icon.setAttribute('href', paused ? '#icon-play' : '#icon-pause');
+            const tip = paused ? '对话已暂停，点一下继续' : '暂停对话：停下当前回答，队列暂不发送';
+            btn.title = tip;
+            btn.setAttribute('aria-label', tip);
+        }
+    }
+
+    /** 暂停 / 继续：暂停时打断正在回答的那条（已吐出的字保留），队列扣住不发；继续时接着往下发 */
+    function toggleConvPause(mode) {
+        const convId = convIdOf(mode);
+        if (!convId) return;
+        if (pausedConvs.has(convId)) {
+            pausedConvs.delete(convId);
+            if (mode === 'pet') showTapLine('继续，接着说～', 2200);
+            syncComposer();
+            pumpQueue(convId);
+        } else {
+            pausedConvs.add(convId);
+            // 正在回答就先停掉这一条；没在回答只扣住队列
+            cancelChatTask(convId);
+            if (mode === 'pet') showTapLine('好，先停一下，想好了点我继续', 2600);
+            syncComposer();
+        }
+        renderMessageQueue();
     }
 
     /** 排队条目的展示文案：带图片/文档的加个前缀，和对话里一致 */
@@ -12314,9 +12447,13 @@
         messageQueueEl.hidden = !hasQueue;
         if (composerShell) composerShell.classList.toggle('has-queue', hasQueue);
         if (queueHead) queueHead.hidden = items.length < 2;
-        queueLabel.textContent = `等待队列 · ${items.length} 条`;
+        queueLabel.textContent = `等待队列 · ${items.length} 条`
+            + (pausedConvs.has(activeId) ? ' · 已暂停' : '');
         queueChips.innerHTML = '';
         if (!hasQueue) return;
+        let dragFrom = -1;
+        const clearDragMarks = () => queueChips.querySelectorAll('.queue-item')
+            .forEach(el => el.classList.remove('dragging', 'drag-before', 'drag-after'));
         const frag = document.createDocumentFragment();
         items.forEach((item, index) => {
             const row = document.createElement('div');
@@ -12325,8 +12462,50 @@
 
             const grip = document.createElement('span');
             grip.className = 'queue-grip';
+            grip.title = '拖动调整发送顺序';
             grip.setAttribute('aria-hidden', 'true');
             grip.innerHTML = '<svg><use href="#icon-grip"/></svg>';
+            // 只有从手柄按下才把行设为可拖，避免正常点击文本时误触发拖拽
+            grip.addEventListener('pointerdown', () => { row.draggable = true; });
+
+            // HTML5 拖拽排序：从手柄按住拖动，松手落到目标位置（上半插入其前，下半插入其后）
+            row.addEventListener('dragstart', (e) => {
+                dragFrom = index;
+                row.classList.add('dragging');
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'move';
+                    try { e.dataTransfer.setData('text/plain', String(index)); } catch (err) { /* 老浏览器就算了 */ }
+                }
+            });
+            row.addEventListener('dragover', (e) => {
+                if (dragFrom < 0 || dragFrom === index) return;
+                e.preventDefault();
+                e.dataTransfer && (e.dataTransfer.dropEffect = 'move');
+                const rect = row.getBoundingClientRect();
+                const after = (e.clientY - rect.top) > rect.height / 2;
+                row.classList.toggle('drag-after', after);
+                row.classList.toggle('drag-before', !after);
+            });
+            row.addEventListener('dragleave', () => row.classList.remove('drag-before', 'drag-after'));
+            row.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const queue = messageQueues[activeId];
+                if (queue && dragFrom >= 0 && dragFrom < queue.length && dragFrom !== index) {
+                    const rect = row.getBoundingClientRect();
+                    let to = index + ((e.clientY - rect.top) > rect.height / 2 ? 1 : 0);
+                    const [picked] = queue.splice(dragFrom, 1);
+                    if (dragFrom < to) to--;
+                    queue.splice(to, 0, picked);
+                }
+                dragFrom = -1;
+                clearDragMarks();
+                renderMessageQueue();
+            });
+            row.addEventListener('dragend', () => {
+                dragFrom = -1;
+                row.draggable = false;
+                clearDragMarks();
+            });
 
             const text = document.createElement('span');
             text.className = 'queue-text';
@@ -12430,6 +12609,8 @@
     /** 当前回答结束后，按先后顺序发出这条对话的下一条排队消息 */
     function pumpQueue(convId) {
         if (!convId || busyConvs.has(convId)) return;
+        // 暂停中的对话扣住队列，点继续时再发
+        if (pausedConvs.has(convId)) return;
         const queue = messageQueues[convId];
         if (!queue || !queue.length) {
             delete messageQueues[convId];
@@ -13961,11 +14142,116 @@
         positionContextUsage();
     }
 
-    function updateContextUsage(payload) {
+    function updateContextUsage(payload, convId) {
         const used = Number(payload.used);
         if (used > 0) ctxUsed = used;
         localStorage.setItem(CTX_USED_KEY, String(ctxUsed));
+        // 真实计费用量（接口返回的 usage，不带 round/chars 字段）才累计消耗；估算值只用来画占用环
+        if (payload.round === undefined && payload.chars === undefined && used > 0) {
+            addTokenUsage(convId, used);
+        }
         renderContextUsage();
+    }
+
+    /* ---------------- Token 消耗与接口余额 ---------------- */
+
+    const TOKEN_STATS_KEY = 'qingyue.tokenStats';
+    let tokenStats = (function loadTokenStats() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(TOKEN_STATS_KEY) || '{}');
+            return {
+                global: Math.max(0, Number(raw.global) || 0),
+                convs: raw.convs && typeof raw.convs === 'object' && !Array.isArray(raw.convs) ? raw.convs : {}
+            };
+        } catch (e) {
+            return { global: 0, convs: {} };
+        }
+    })();
+
+    /** 每次真实用量回来就累加：全局一份，按对话 id 各存一份（保留最近 50 个对话，免得无限膨胀） */
+    function addTokenUsage(convId, tokens) {
+        const n = Math.max(0, Number(tokens) || 0);
+        if (!n) return;
+        tokenStats.global += n;
+        const key = convId || state.mode;
+        tokenStats.convs[key] = (Number(tokenStats.convs[key]) || 0) + n;
+        const keys = Object.keys(tokenStats.convs);
+        if (keys.length > 50) {
+            keys.sort((a, b) => (tokenStats.convs[a] || 0) - (tokenStats.convs[b] || 0));
+            keys.slice(0, keys.length - 50).forEach(k => delete tokenStats.convs[k]);
+        }
+        try { localStorage.setItem(TOKEN_STATS_KEY, JSON.stringify(tokenStats)); } catch (e) { /* 存满就算了 */ }
+        renderTokenStats();
+    }
+
+    function fmtTokenNum(n) {
+        return n >= 10000 ? (n / 1000).toFixed(1) + 'K' : String(n);
+    }
+
+    function renderTokenStats() {
+        const globalEl = document.getElementById('ctxTokenGlobal');
+        const convEl = document.getElementById('ctxTokenConv');
+        const nameEl = document.getElementById('ctxTokenConvName');
+        const activeId = convIdOf(state.mode);
+        if (globalEl) globalEl.textContent = fmtTokenNum(tokenStats.global);
+        if (convEl) convEl.textContent = fmtTokenNum(Number(tokenStats.convs[activeId]) || 0);
+        if (nameEl) {
+            const conv = (state.conversations[state.mode] || []).find(item => item.id === activeId);
+            nameEl.textContent = conv && conv.title ? conv.title : '';
+        }
+    }
+
+    let balanceCache = null;
+    let balanceCacheAt = 0;
+    let balancePending = false;
+    const BALANCE_CACHE_MS = 60000;
+
+    async function fetchBalance(force) {
+        const el = document.getElementById('ctxBalance');
+        if (!el || balancePending) return;
+        if (!force && balanceCache && Date.now() - balanceCacheAt < BALANCE_CACHE_MS) {
+            paintBalance(balanceCache);
+            return;
+        }
+        balancePending = true;
+        el.textContent = '查询中…';
+        try {
+            const res = await fetch('/ai/config/balance', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}',
+                credentials: 'include'
+            });
+            if (!res.ok) throw new Error(await res.text());
+            const data = await res.json();
+            balanceCache = data;
+            balanceCacheAt = Date.now();
+            paintBalance(data);
+        } catch (err) {
+            el.textContent = '—';
+            const tip = document.getElementById('ctxBalanceTip');
+            if (tip) tip.textContent = '余额查询失败：' + String(err.message || err).slice(0, 120);
+        } finally {
+            balancePending = false;
+        }
+    }
+
+    function paintBalance(data) {
+        const el = document.getElementById('ctxBalance');
+        const tip = document.getElementById('ctxBalanceTip');
+        const list = Array.isArray(data.balances) ? data.balances : [];
+        if (!el) return;
+        if (!list.length) {
+            el.textContent = '—';
+            if (tip) tip.textContent = '接口没返回余额信息';
+            return;
+        }
+        const first = list[0];
+        const total = Number(first.total);
+        el.textContent = (first.currency || '') + ' '
+            + (Number.isFinite(total) ? total.toFixed(2) : String(first.total || ''));
+        if (tip && !data.isAvailable) tip.textContent = '⚠️ 接口提示余额已不可用';
+        else if (tip) tip.textContent = '查询于 ' + new Date(balanceCacheAt).toLocaleTimeString();
     }
 
     function closeContextPopover() {
@@ -14023,7 +14309,10 @@
             positionContextPopover();
             input.focus();
             input.select();
+            renderTokenStats();
+            fetchBalance(false);
         });
+        document.getElementById('ctxBalanceRefresh').addEventListener('click', () => fetchBalance(true));
         save.addEventListener('click', () => saveContextLimit(input.value));
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); saveContextLimit(input.value); }
@@ -14055,7 +14344,7 @@
         const payload = event.payload || {};
 
         if (event.name === "usage") {
-            updateContextUsage(payload);
+            updateContextUsage(payload, msg.conversationId || msg.mode);
         } else if (event.name === "reasoning") {
             msg.reasoning += payload.text || "";
             paintMessage(msg);
@@ -14319,7 +14608,8 @@
         state.images = [];
         renderImageList();
 
-        if (busyConvs.has(convId)) {
+        // 忙碌或暂停中都只排队：暂停是用户明确要求不要再发，新消息老实排在队列里
+        if (busyConvs.has(convId) || pausedConvs.has(convId)) {
             const queue = messageQueues[convId] || (messageQueues[convId] = []);
             if (queue.length >= MAX_MESSAGE_QUEUE) {
                 addSystemMessage(`等待队列已满（最多 ${MAX_MESSAGE_QUEUE} 条），请稍后再发`);
@@ -14328,7 +14618,11 @@
             queue.push(payload);
             renderMessageQueue();
             syncComposer();
-            if (mode === 'pet') showTapLine(`已排进队列，前面还有 ${queue.length} 条`, 2500);
+            if (mode === 'pet') {
+                showTapLine(pausedConvs.has(convId)
+                    ? `已暂停，这条先排进队列（${queue.length} 条）`
+                    : `已排进队列，前面还有 ${queue.length} 条`, 2500);
+            }
             return;
         }
         delete messageQueues[convId];
@@ -14892,8 +15186,10 @@
         speechEmotionTimer = setTimeout(() => { chip.hidden = true; }, 8000);
     }
 
-    async function speak(text, emotion) {
-        if (!speechAllowedNow()) return;
+    async function speak(text, emotion, force) {
+        // force=true 用于用户主动点看板娘这类明确的触发：不看语音开关，但媒体播放时的静音规则仍然生效
+        if (!force && !speechAllowedNow()) return;
+        if (mediaMutesSpeech()) return;
         const say = speechText(text);
         if (!say || !/[\p{L}\p{N}]/u.test(say)) return;
         // 上一句可能还在流式播放，先停掉再开口，两句不会叠在一起抢同一个 AudioContext
@@ -16767,14 +17063,19 @@
      * 插件自己有收起计时（比如鼠标划过模型那句），可能比这句话还早就把气泡收掉，
      * 所以这里自己守一段时间：被提前收掉就再打开，到点了再收。
      */
-    function showTapLine(text, ms, emotion, speech) {
+    function showTapLine(text, ms, emotion, speech, forceSpeak) {
         const tips = document.getElementById("waifu-tips");
         if (!tips || !text) return;
         // 老台词里可能还带着情绪标签，显示和朗读都用剥过的正文
         const plain = plainText(text);
         // 气泡里始终显示中文台词；朗读优先用按合成语言生成的那一版，没有就念中文
         const said = speech ? plainText(speech) : "";
-        if (state.mode === 'pet') speak(said || plain, emotion);
+        // 看板娘形态随开关念；工作对话平时不出声，但用户亲手点她这种主动触发要念（forceSpeak）
+        if (state.mode === 'pet') {
+            speak(said || plain, emotion);
+        } else if (forceSpeak) {
+            speak(said || plain, emotion, true);
+        }
         tips.textContent = plain;
         tips.classList.add("waifu-tips-active");
         if (tapLineWatch) clearInterval(tapLineWatch);
@@ -16873,7 +17174,7 @@
             saveTapLines(store);
             // 重放也带上当时那句的情绪；兜底句按内置映射补
             showTapLine(replay, undefined, (entry.emo && entry.emo[replay]) || TAP_EMOTIONS[replay] || "",
-                entry.speaks[replay] || "");
+                entry.speaks[replay] || "", true);
             return;
         }
 
@@ -16889,7 +17190,7 @@
             if (say) entry.speaks[fallback] = say;
             store[key] = entry;
             saveTapLines(store);
-            showTapLine(fallback, undefined, TAP_EMOTIONS[fallback] || "", say);
+            showTapLine(fallback, undefined, TAP_EMOTIONS[fallback] || "", say, true);
             return;
         }
         if (!entry.lines.includes(line)) {
@@ -16906,7 +17207,7 @@
         entry.last = line;
         store[key] = entry;
         saveTapLines(store);
-        showTapLine(line, undefined, said.emotion, said.speak || "");
+        showTapLine(line, undefined, said.emotion, said.speak || "", true);
     }
 
     /** 欢迎页头像转够圈数时把回应显示在欢迎区，8 秒后淡出 */
@@ -17338,6 +17639,10 @@
         delete messageQueues[convIdOf(state.mode)];
         syncComposer();
     });
+
+    // 暂停对话：两个输入条共用一套状态，按对话各自暂停
+    if (pauseBtn) pauseBtn.addEventListener('click', () => toggleConvPause(state.mode));
+    if (petPauseBtn) petPauseBtn.addEventListener('click', () => toggleConvPause('pet'));
 
     /* ---------------- 暗 / 亮主题 ---------------- */
     let currentTheme = 'light';
@@ -21764,6 +22069,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=146"></script>
+    <script src="./live2d/autoload.js?v=147"></script>
 </body>
 </html>

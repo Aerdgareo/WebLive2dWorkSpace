@@ -60,6 +60,21 @@ public class ModelConfigController {
         }
     }
 
+    /** 查接口余额：body 里可带 baseUrl / apiKey（留空用当前配置）；不支持的接口会报错说明 */
+    @PostMapping("/balance")
+    public Map<String, Object> balance(@RequestBody(required = false) Map<String, Object> body) {
+        String baseUrl = body == null || body.get("baseUrl") == null ? "" : String.valueOf(body.get("baseUrl"));
+        String apiKey = body == null || body.get("apiKey") == null ? "" : String.valueOf(body.get("apiKey"));
+        try {
+            return service.balance(baseUrl, apiKey);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "查询余额失败：" + ModelErrors.reason(e));
+        }
+    }
+
     /** 试一下某个模型通不通：body 里带 baseUrl / apiKey / model */
     @PostMapping("/test")
     public Map<String, Object> test(@RequestBody(required = false) Map<String, Object> body) {

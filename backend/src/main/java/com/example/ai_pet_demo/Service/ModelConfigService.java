@@ -333,6 +333,62 @@ public class ModelConfigService {
         return ids;
     }
 
+    /**
+     * 查接口余额（DeepSeek 风格的 GET /user/balance，OpenAI 官方接口没有这个端点，会报 404）。
+     * baseUrl / apiKey 留空时用当前生效的主模型配置。
+     */
+    public Map<String, Object> balance(String baseUrl, String apiKey) throws Exception {
+        Provider current = chat();
+        String base = firstNonBlank(clean(baseUrl), current.baseUrl());
+        String key = firstNonBlank(trim(apiKey), current.apiKey());
+        if (base.isBlank() || key.isBlank()) {
+            throw new IllegalArgumentException("先配置接口地址和 API Key 再查余额");
+        }
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(balanceEndpoint(base)))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + key)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() == 404) {
+            throw new IllegalStateException("该接口不支持余额查询（/user/balance 不存在）");
+        }
+        if (response.statusCode() == 401 || response.statusCode() == 403) {
+            throw new IllegalStateException("密钥不被接受（" + response.statusCode() + "）");
+        }
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("接口返回 " + response.statusCode() + "：" + brief(response.body()));
+        }
+
+        JsonNode root = mapper.readTree(response.body());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("isAvailable", root.path("is_available").asBoolean(true));
+        List<Map<String, Object>> balances = new ArrayList<>();
+        JsonNode infos = root.path("balance_infos");
+        if (infos.isArray()) {
+            for (JsonNode info : infos) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("currency", info.path("currency").asText(""));
+                item.put("total", info.path("total_balance").asText(""));
+                balances.add(item);
+            }
+        }
+        result.put("balances", balances);
+        return result;
+    }
+
+    /** 接口地址后面补 /user/balance；填了完整 /chat/completions 时先去掉尾巴 */
+    private static String balanceEndpoint(String baseUrl) {
+        String value = clean(baseUrl);
+        if (value.endsWith("/chat/completions")) {
+            value = value.substring(0, value.length() - "/chat/completions".length());
+        }
+        return value + "/user/balance";
+    }
+
     /** 接口地址后面补 /models；填了完整 /chat/completions 时先去掉尾巴 */
     private static String modelsEndpoint(String baseUrl) {
         String value = clean(baseUrl);
