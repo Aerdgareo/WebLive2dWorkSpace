@@ -68,13 +68,35 @@ public class ImageController {
         }
     }
 
-    /** 视觉模型是否配置好，页面可以提前提示 */
+    /**
+     * 截屏但不识别：只把整屏截图交回前端，由页面上的选区浮层让用户自由框选。
+     * 返回 { mode, bytes, image: "data:image/jpeg;base64,..." }。
+     */
+    @PostMapping("/grab")
+    public Map<String, Object> grab(
+            @RequestParam(name = "mode", defaultValue = "browser") String mode,
+            @RequestParam(name = "title", defaultValue = "") String title) {
+        byte[] data;
+        try {
+            data = bridge.capture(mode, title);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "截屏失败：" + e.getMessage());
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("mode", mode);
+        result.put("bytes", data.length);
+        result.put("image", "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(data));
+        return result;
+    }
+
+    /** 图片功能是否配置好，页面可以提前提示（主模型识图 / 视觉模型识图两种模式都算就绪） */
     @GetMapping("/status")
     public Map<String, Object> status() {
-        String model = vision.modelName();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("ready", !model.isBlank());
-        result.put("model", model);
+        boolean main = "main".equals(vision.visionMode());
+        result.put("ready", vision.ready());
+        result.put("mode", vision.visionMode());
+        result.put("model", main ? vision.chatModelName() : vision.modelName());
         return result;
     }
 }

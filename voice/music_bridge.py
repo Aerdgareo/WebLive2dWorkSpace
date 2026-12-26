@@ -9,7 +9,9 @@
                                     没有内嵌就找同目录的 cover / folder / front 等图片）
 - GET /foobar/state                 foobar2000 当前状态（走 Beefweb 组件 8880 的 HTTP API）
 - POST /foobar/start                没在运行就拉起本机 foobar2000，等 Beefweb 的 8880 通；已在运行则把窗口弹到前台
-- POST /foobar/show                 把本机 foobar2000 的主窗口恢复并弹到前台（最小化 / 藏到托盘时也能叫出来）
+- POST /foobar/show                 把本机 foobar2000 的主窗口恢复并弹到前台（最小化 / 隐藏时也能叫出来）
+- POST /foobar/hide                 把本机 foobar2000 的主窗口最小化到任务栏（进程和 Beefweb 留在后台）
+- POST /foobar/pause-hide            切到网页播放：暂停 foobar2000（如果在播）并把它的窗口最小化到任务栏
 - GET /foobar?c=                    转发播放指令给 foobar2000（play/pause/playpause/next/prev/stop）
                                     优先走 Beefweb HTTP API；没装 Beefweb 时退回 foobar2000.exe /指令
 """
@@ -79,10 +81,10 @@ def find_foobar():
     return None
 
 
-def show_foobar_window():
-    """把本机 foobar2000 的主窗口恢复并弹到前台（最小化 / 藏到托盘时也能叫出来）。"""
+def find_foobar_window():
+    """找本机 foobar2000 的主窗口句柄（隐藏 / 最小化时也能找到），找不到返回 None。"""
     if os.name != 'nt':
-        return False
+        return None
     import ctypes
     from ctypes import wintypes
 
@@ -101,14 +103,8 @@ def show_foobar_window():
     user32.GetWindowTextLengthW.restype = ctypes.c_int
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsWindowVisible.restype = wintypes.BOOL
-    user32.IsIconic.argtypes = [wintypes.HWND]
-    user32.IsIconic.restype = wintypes.BOOL
-    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    user32.ShowWindow.restype = wintypes.BOOL
-    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-    user32.SetForegroundWindow.restype = wintypes.BOOL
-    user32.BringWindowToTop.argtypes = [wintypes.HWND]
-    user32.BringWindowToTop.restype = wintypes.BOOL
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
 
     def is_foobar_pid(pid):
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
@@ -129,21 +125,149 @@ def show_foobar_window():
     def enum_proc(hwnd, lparam):
         pid = wintypes.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if is_foobar_pid(pid.value) and user32.GetWindowTextLengthW(hwnd) > 0:
-            found.append((hwnd, bool(user32.IsWindowVisible(hwnd))))
+        length = user32.GetWindowTextLengthW(hwnd)
+        if is_foobar_pid(pid.value) and length > 0:
+            title = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, title, length + 1)
+            found.append((hwnd, bool(user32.IsWindowVisible(hwnd)), title.value))
         return True
 
     user32.EnumWindows(enum_proc, 0)
     if not found:
+        return None
+    # 主窗口标题带 [foobar2000]，优先它；同组里优先可见的（最小化 / 隐藏时窗口仍在）
+    main = [item for item in found if 'foobar2000' in item[2].lower()]
+    pool = main or found
+    visible = [item for item in pool if item[1]]
+    return (visible or pool)[0][0]
+
+
+def ensure_foobar_on_screen(hwnd):
+    """foobar 窗口如果整个落在可见桌面之外（比如以前接副屏、现在副屏不在了），挪回主屏居中。"""
+    if os.name != 'nt' or not hwnd:
         return False
-    # 优先当前可见的窗口，否则取第一个带标题的（最小化 / 藏到托盘时窗口仍在）
-    hwnd = next((h for h, visible in found if visible), found[0][0])
-    if user32.IsIconic(hwnd):
-        user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+
+    class WINDOWPLACEMENT(ctypes.Structure):
+        _fields_ = [
+            ('length', wintypes.UINT),
+            ('flags', wintypes.UINT),
+            ('showCmd', wintypes.UINT),
+            ('ptMinPosition', wintypes.POINT),
+            ('ptMaxPosition', wintypes.POINT),
+            ('rcNormalPosition', wintypes.RECT),
+        ]
+
+    placement = WINDOWPLACEMENT()
+    placement.length = ctypes.sizeof(WINDOWPLACEMENT)
+    if user32.GetWindowPlacement(hwnd, ctypes.byref(placement)):
+        rect = placement.rcNormalPosition
     else:
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    w = max(320, rect.right - rect.left)
+    h = max(240, rect.bottom - rect.top)
+    vx = user32.GetSystemMetrics(76)   # SM_XVIRTUALSCREEN
+    vy = user32.GetSystemMetrics(77)
+    vw = user32.GetSystemMetrics(78)
+    vh = user32.GetSystemMetrics(79)
+    # 只要窗口还有一小块落在虚拟桌面里就不动它
+    if rect.right > vx + 40 and rect.left < vx + vw - 40 and rect.bottom > vy + 40 and rect.top < vy + vh - 40:
+        return False
+    work = wintypes.RECT()
+    if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0):
+        work = wintypes.RECT(0, 0, vx + vw, vy + vh)
+    ww = work.right - work.left
+    wh = work.bottom - work.top
+    nw = min(w, max(480, ww - 80))
+    nh = min(h, max(360, wh - 80))
+    x = work.left + max(0, (ww - nw) // 2)
+    y = work.top + max(0, (wh - nh) // 2)
+    user32.SetWindowPos(hwnd, 0, x, y, nw, nh, 0x0004 | 0x0010)   # SWP_NOZORDER | SWP_NOACTIVATE
+    return True
+
+
+def show_foobar_window():
+    """把本机 foobar2000 的主窗口恢复并弹到前台（最小化到任务栏 / 隐藏时都能叫出来）。"""
+    if os.name != 'nt':
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsIconic.restype = wintypes.BOOL
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.restype = wintypes.BOOL
+    user32.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+    user32.SwitchToThisWindow.restype = None
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    user32.AttachThreadInput.restype = wintypes.BOOL
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
+
+    hwnd = find_foobar_window()
+    if not hwnd:
+        return False
+    # 先像点任务栏那样发 SC_RESTORE，再显式 ShowWindow，兼容最小化 / 隐藏 / 被挡住
+    user32.PostMessageW(hwnd, 0x0112, 0xF120, 0)
+    user32.ShowWindow(hwnd, 9)       # SW_RESTORE
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)
+    if not user32.IsWindowVisible(hwnd):
         user32.ShowWindow(hwnd, 5)   # SW_SHOW
-    user32.SetForegroundWindow(hwnd)
-    user32.BringWindowToTop(hwnd)
+    # 窗口被记在屏幕外（副屏拔了 / 坐标跑到负值）时先挪回主屏，否则“打开了”也看不见
+    ensure_foobar_on_screen(hwnd)
+
+    # 借用前台窗口的输入线程，保证 SetForegroundWindow 真能把 foobar 提到最前
+    fg = user32.GetForegroundWindow()
+    cur = kernel32.GetCurrentThreadId()
+    fg_tid = user32.GetWindowThreadProcessId(fg, ctypes.byref(wintypes.DWORD(0))) if fg else 0
+    attached = False
+    if fg_tid and fg_tid != cur:
+        attached = bool(user32.AttachThreadInput(cur, fg_tid, True))
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        try:
+            user32.SwitchToThisWindow(hwnd, True)
+        except Exception:
+            pass
+    finally:
+        if attached:
+            user32.AttachThreadInput(cur, fg_tid, False)
+    return bool(user32.IsWindowVisible(hwnd)) and not bool(user32.IsIconic(hwnd))
+
+
+def hide_foobar_window():
+    """把 foobar2000 主窗口最小化到任务栏（切到网页播放时用，进程和 Beefweb 仍留在后台）。"""
+    if os.name != 'nt':
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    hwnd = find_foobar_window()
+    if not hwnd:
+        return False
+    # 最小化前先把屏幕外的窗口位置挪回主屏，这样用户点任务栏恢复时也能看见
+    ensure_foobar_on_screen(hwnd)
+    user32.ShowWindow(hwnd, 6)       # SW_MINIMIZE：最小化到任务栏，任务栏按钮保留
     return True
 
 
@@ -613,6 +737,26 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send_json({'ok': False, 'shown': False, 'error': '没找到 foobar2000 窗口（确认它正在运行）'})
 
+    def _send_foobar_hide(self):
+        """把 foobar2000 主窗口最小化到任务栏（切到网页播放时用）。"""
+        if hide_foobar_window():
+            self._send_json({'ok': True, 'hidden': True, 'message': '已把 foobar2000 最小化到任务栏'})
+        else:
+            self._send_json({'ok': False, 'hidden': False, 'error': '没找到 foobar2000 窗口（确认它正在运行）'})
+
+    def _send_foobar_pause_hide(self):
+        """切到网页播放：foobar2000 如果正在播就暂停，并把它的窗口最小化到任务栏。"""
+        paused = False
+        state = beefweb_state()
+        if state and state.get('state') == 'playing':
+            try:
+                beefweb_request(BEEFWEB_ACTIONS['pause'], method='POST', body={})
+                paused = True
+            except Exception:
+                paused = False
+        hidden = hide_foobar_window()
+        self._send_json({'ok': True, 'paused': paused, 'hidden': hidden})
+
     def _send_foobar(self, cmd):
         """把一条指令转给 foobar2000：优先走 Beefweb HTTP API，没装 Beefweb 再退回 foobar2000.exe /指令。"""
         cmd = (cmd or '').strip().lower()
@@ -651,6 +795,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == '/foobar/show':
             self._send_foobar_show()
+            return
+        if route == '/foobar/hide':
+            self._send_foobar_hide()
+            return
+        if route == '/foobar/pause-hide':
+            self._send_foobar_pause_hide()
             return
         self._send_json({'ok': False, 'error': '未知接口: ' + route}, 404)
 

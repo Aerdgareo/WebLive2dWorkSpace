@@ -1,26 +1,36 @@
 package com.example.ai_pet_demo.Controller;
 
+import com.example.ai_pet_demo.Service.AuxModelService;
 import com.example.ai_pet_demo.Service.DocumentService;
+import com.example.ai_pet_demo.Service.RefFileService;
 import com.example.ai_pet_demo.Service.EmotionService;
 import com.example.ai_pet_demo.Service.ExperienceService;
 import com.example.ai_pet_demo.Service.HistoryService;
 import com.example.ai_pet_demo.Service.MemoryService;
 import com.example.ai_pet_demo.Service.ModelConfigService;
+import com.example.ai_pet_demo.Service.SessionEventService;
+import com.example.ai_pet_demo.Service.SkillsService;
 import com.example.ai_pet_demo.Service.SummaryService;
 import com.example.ai_pet_demo.Service.VoiceConfigService;
 import com.example.ai_pet_demo.Service.WorkspaceService;
 import com.example.ai_pet_demo.util.ModelErrors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.ArchiveTools;
+import tools.CommandTools;
+import tools.DisplayTools;
 import tools.DocumentTools;
 import tools.FileTools;
 import tools.ScheduledJobTools;
+import tools.SkillTools;
 import tools.TimeWeatherTools;
 import tools.WebSearchTools;
 
@@ -36,6 +46,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -61,24 +72,42 @@ import java.util.stream.Stream;
 @CrossOrigin(origins = {"http://127.0.0.1:5500", "http://localhost:5500"}, allowCredentials = "true")
 public class ChatStreamController {
 
+    private static final Logger log = LoggerFactory.getLogger(ChatStreamController.class);
+
     /**
      * 一次对话请求：
      * - attachments：这一轮带上的文档名（来自文档库）
+     * - refs：这一轮引用的任意文件（拖入 / 选择 / @"路径" 引用），由 RefFileService 读取内容或元信息
      * - systemPrompt：页面上自定义的角色提示词，留空则用内置的 WORK_PROMPT / PET_PROMPT
+     * - images：主模型识图模式下的图片，每张是 { name, dataUrl }，后端直接以 image_url 发给主模型
      */
     public record ChatRequest(String message, String mode, Boolean thinking, String conversationId,
-                              List<String> attachments, String systemPrompt) {
+                              List<String> attachments, String systemPrompt, List<ChatImage> images,
+                              List<RefFileService.RefRequest> refs) {
+    }
+
+    /** 随对话发给主模型的一张图片：dataUrl 形如 data:image/png;base64,... */
+    public record ChatImage(String name, String dataUrl) {
     }
 
     public record ResetRequest(String conversationId) {
     }
 
+    /** 会话分叉请求：把源会话的历史、摘要和事件日志复制到新会话 */
+    public record ForkRequest(String fromConversation, String toConversation) {
+    }
+
     /**
-     * 点一下看板娘时的请求：
-     * - systemPrompt：当前的角色提示词（留空用内置的看板娘人设）
+     * 点一下看板娘 / 转一下欢迎页头像时的请求：
+     * - systemPrompt：当前的角色提示词（留空按 mode 用内置的 WORK_PROMPT / PET_PROMPT）
      * - history：这段提示词下已经说过的句子，用来避免重复
+     * - mode：用哪套角色提示词，work / pet（不传按 pet）
+     * - scene：触发场景，spin = 转欢迎页头像（不传按被戳一下）
+     * - turns：spin 场景下累计转了几圈
+     * - tier：spin 场景下的回应档位（1~4，圈数间隔 5~10 随机）；不传时由 turns 估算
      */
-    public record TapRequest(String systemPrompt, List<String> history) {
+    public record TapRequest(String systemPrompt, List<String> history, String mode, String scene,
+                             Integer turns, Integer tier) {
     }
 
     private record ParamSpec(String name, String description, boolean required) {
@@ -97,7 +126,18 @@ public class ChatStreamController {
     private record Turn(String content, List<ToolCall> calls) {
     }
 
-    private static final int MAX_ROUNDS = 4;
+    /**
+     * 最多允许几轮工具调用。默认 30 轮，足以跑完「加载技能 → 读多份随包说明 → 校验标签 →
+     * 写 args → 提交 workflow → 轮询结果 → 汇报」这类长链路；可用 ai.max-rounds 调整。
+     * 真正防死循环靠下面的重复调用守护，而不是把轮数卡得很低。
+     */
+    private final int maxRounds;
+    /** 单次请求最多执行几次工具，防止模型用不同参数反复试错拖死请求 */
+    private final int maxToolCalls;
+    /** 同一签名工具调用累计达到这个次数才判定为循环（允许正常的复查/重试） */
+    private static final int LOOP_GUARD_REPEAT = 4;
+    /** 发给模型的单条工具结果上限，超长时保留头尾，避免一次读取把上下文撑爆 */
+    private static final int MAX_TOOL_RESULT_CHARS = 4000;
     private static final int MAX_HISTORY = 20;
     /** 自定义角色提示词的长度上限，防止把整段文档塞进来 */
     private static final int MAX_PROMPT = 4000;
@@ -121,6 +161,13 @@ public class ChatStreamController {
             6. 用户要「每天/每隔一段时间提醒我」这类需求时，直接用 createScheduledJob 建好定时任务，
                建完告诉他执行时间和下次执行时刻；要看或删已有任务就用 listScheduledJobs / deleteScheduledJob，
                不要让他自己去页面里点。
+            7. 压缩包用压缩包工具处理：先 listArchive 看里面有什么，readArchiveEntry 读里面的文本条目，
+               extractArchive 解压，createArchive 把文件或文件夹打成 zip；目前支持 zip，其它格式如实说明。
+            8. 技能库里有现成的做事套路：遇到合适的任务先用 loadSkill 读完整说明再照做，技能里提到的随包文件（references/、scripts/ 等）用 readSkillResource 按需读取，不确定就先 listSkills。
+            8.1 你具备 runCommand 本地命令行执行能力，不要说「我用不了命令行」或「我没有 Shell 工具」。需要执行技能里的命令时用 runCommand（它会补齐最新用户 PATH）：ComfyUI 的命令名是 comfyui-skill，不是 comfyui-skill-cli；执行后按真实退出码和输出如实汇报，失败就排查，不要编造 prompt_id 或声称已出图。
+            8.2 多步骤任务要一口气把工具链走到真实结果再回答，不要只做一半就交一份「方案/测试稿」收尾，也不要让用户反复发「继续」来推你。技能流程里的依赖检查、标签校验、写 args、提交、等结果都要依次做掉；确实卡住时说明卡在哪一步和真实报错，而不是把可执行的命令列给用户了事。
+            8.3 出图完成、导出文件、或用户说「打开 / 给我看 / 看看这张图」时，用 openFile 传真实绝对路径把图片或文件直接打开在页面上，不要只发一段路径文字让用户自己去找。
+            9. 用户发来的图片要当作能看懂的图片来分析，结合图片里的文字和界面直接回答；看不清的地方就说看不清，不要编。
             """;
 
     private static final String PET_PROMPT = """
@@ -130,6 +177,9 @@ public class ChatStreamController {
             你可以帮用户查看、读取、写入、删除和搜索文件，也可以查询当前时间和城市天气（查天气需要联网），
             不知道的事情可以联网搜一搜再回答，
             用户说「每天提醒我」「过一会儿提醒我」时，用 createScheduledJob 帮他建好定时任务，
+            遇到压缩包可以用 listArchive / readArchiveEntry / extractArchive / createArchive 处理，技能库里有现成做法时先用 loadSkill 看一眼，
+            需要跑命令时用 runCommand 真去执行，再照实际结果说话，别说自己用不了命令行，
+            出了图或做好了文件就用 openFile 传真实路径打开给用户看，别只丢一串路径，
             但不要说自己是工具或机器人，就像朋友顺手帮了个忙一样。
             用中文回答，语气亲切、自然、口语化，回复尽量简短（一般不超过四句话），不要使用“作为 AI”“我是一个模型”这类模板化表述。
             """;
@@ -151,6 +201,7 @@ public class ChatStreamController {
     private final List<Map<String, Object>> toolDefinitions;
     private final MemoryService memoryService;
     private final DocumentService documentService;
+    private final RefFileService refFileService;
     private final HistoryService historyService;
     /** 会话摘要：历史被裁掉的部分压成一段，接在系统提示词后面 */
     private final SummaryService summaryService;
@@ -163,17 +214,34 @@ public class ChatStreamController {
     /** 语音配置与情绪素材：用来决定要不要让模型在回复里带情绪标签 */
     private final VoiceConfigService voiceConfig;
     private final EmotionService emotionService;
+    /** 技能库：启用的技能索引拼进系统提示词，完整说明由模型调用 loadSkill 现取 */
+    private final SkillsService skillsService;
+    /** 页面展示：把本地图片/文件直接打开给用户看 */
+    private final DisplayTools displayTools;
+    /** 只追加会话事件日志：轨迹回放、崩溃恢复、会话分叉的事实源 */
+    private final SessionEventService eventService;
+    /** 辅助模型入口：台词等短小杂活按角色选模型，失败自动回退主模型 */
+    private final AuxModelService aux;
+    /** 单次请求发给模型的上下文字符预算，超限时先同步压缩旧消息 */
+    private final int contextBudget;
     private final String workEffort;
     private final String petEffort;
     private final int maxTokens;
+    /** 上下文窗口上限（token），页面可实时修改，用于显示「已使用 / 上限」 */
+    private final AtomicInteger contextLimit;
 
     public ChatStreamController(FileTools fileTools,
+                                ArchiveTools archiveTools,
+                                SkillTools skillTools,
+                                CommandTools commandTools,
+                                DisplayTools displayTools,
                                 TimeWeatherTools timeWeatherTools,
                                 WebSearchTools webSearchTools,
                                 DocumentTools documentTools,
                                 ScheduledJobTools scheduledJobTools,
                                 MemoryService memoryService,
                                 DocumentService documentService,
+                                RefFileService refFileService,
                                 HistoryService historyService,
                                 HttpClient http,
                                 ModelConfigService modelConfig,
@@ -182,23 +250,40 @@ public class ChatStreamController {
                                 ExperienceService experienceService,
                                 VoiceConfigService voiceConfig,
                                 EmotionService emotionService,
+                                SkillsService skillsService,
+                                SessionEventService eventService,
+                                AuxModelService aux,
+                                @Value("${ai.context.budget:28000}") int contextBudget,
                                 @Value("${ai.work.reasoning-effort:high}") String workEffort,
                                 @Value("${ai.pet.reasoning-effort:low}") String petEffort,
-                                @Value("${ai.max-tokens:8192}") int maxTokens) {
+                                @Value("${ai.max-tokens:8192}") int maxTokens,
+                                @Value("${ai.context.limit-tokens:300000}") int contextLimitTokens,
+                                @Value("${ai.max-rounds:30}") int maxRounds,
+                                @Value("${ai.max-tool-calls:120}") int maxToolCalls) {
+        this.eventService = eventService;
+        this.aux = aux;
+        this.contextBudget = Math.max(4000, contextBudget);
         this.modelConfig = modelConfig;
         this.workspaceService = workspaceService;
         this.summaryService = summaryService;
         this.experienceService = experienceService;
         this.voiceConfig = voiceConfig;
         this.emotionService = emotionService;
+        this.skillsService = skillsService;
+        this.displayTools = displayTools;
         this.workEffort = workEffort;
         this.petEffort = petEffort;
         this.maxTokens = maxTokens;
+        this.contextLimit = new AtomicInteger(Math.max(1000, contextLimitTokens));
+        this.maxRounds = Math.max(1, maxRounds);
+        this.maxToolCalls = Math.max(1, maxToolCalls);
         this.memoryService = memoryService;
         this.documentService = documentService;
+        this.refFileService = refFileService;
         this.historyService = historyService;
         this.http = http;
-        this.tools = List.copyOf(collectTools(fileTools, timeWeatherTools, documentTools, scheduledJobTools, webSearchTools));
+        this.tools = List.copyOf(collectTools(fileTools, archiveTools, skillTools, commandTools,
+                displayTools, timeWeatherTools, documentTools, scheduledJobTools, webSearchTools));
 
         List<Map<String, Object>> definitions = new ArrayList<>(tools.size());
         for (ToolSpec tool : tools) {
@@ -214,6 +299,28 @@ public class ChatStreamController {
             }
             histories.put(entry.getKey(), messages);
         }
+    }
+
+    /** 读取/修改上下文上限（token），页面气泡点开即可改，百分比按新上限实时重算 */
+    @GetMapping("/context/limit")
+    public Map<String, Object> getContextLimit() {
+        return Map.of("limit", contextLimit.get());
+    }
+
+    @PostMapping("/context/limit")
+    public Map<String, Object> setContextLimit(@RequestBody Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("limit");
+        int value;
+        try {
+            value = raw instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(raw).trim());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("上下文上限必须是数字（单位 token）");
+        }
+        if (value < 1000 || value > 100_000_000) {
+            throw new IllegalArgumentException("上下文上限需在 1K ~ 100000K token 之间");
+        }
+        contextLimit.set(value);
+        return Map.of("limit", contextLimit.get());
     }
 
     /** 流式对话（SSE） */
@@ -236,6 +343,7 @@ public class ChatStreamController {
         histories.remove(conversation);
         summaryService.clear(conversation);
         persist();
+        eventService.append(conversation, "session/reset", Map.of());
         return Map.of("ok", true);
     }
 
@@ -245,23 +353,100 @@ public class ChatStreamController {
         return Map.of("work", WORK_PROMPT, "pet", PET_PROMPT);
     }
 
+    /** 查看某个会话的只追加事件轨迹（默认最近 200 条） */
+    @GetMapping("/events")
+    public Map<String, Object> events(@RequestParam(required = false) String conversationId,
+                                      @RequestParam(defaultValue = "200") int limit) {
+        String conversation = conversationId(conversationId);
+        return Map.of("ok", true,
+                "conversationId", conversation,
+                "events", eventService.recent(conversation, limit));
+    }
+
+    /** 从事件日志重建某个会话的问答（不依赖 history.json） */
+    @GetMapping("/events/rebuild")
+    public Map<String, Object> rebuild(@RequestParam(required = false) String conversationId) {
+        String conversation = conversationId(conversationId);
+        return Map.of("ok", true, "messages", eventService.rebuildMessages(conversation));
+    }
+
+    /** 会话分叉：复制历史、摘要和事件轨迹到新会话 */
+    @PostMapping("/events/fork")
+    public Map<String, Object> fork(@RequestBody(required = false) ForkRequest request) {
+        String from = conversationId(request == null ? null : request.fromConversation());
+        String to = conversationId(request == null ? null : request.toConversation());
+        if (from.equals(to)) {
+            return Map.of("ok", false, "message", "新旧会话不能相同");
+        }
+        List<Map<String, Object>> source = histories.get(from);
+        if (source != null) {
+            List<Map<String, Object>> copy = new ArrayList<>();
+            synchronized (source) {
+                copy.addAll(source);
+            }
+            histories.put(to, copy);
+        }
+        summaryService.setSummary(to, summaryService.summaryFor(from));
+        persist();
+        int copied = eventService.fork(from, to);
+        return Map.of("ok", true, "conversationId", to, "events", copied);
+    }
+
     /**
      * 点一下看板娘时要说的那句话：按角色提示词现生成一句短的。
      * 页面把这段提示词下说过的句子一起传上来，避免每次都说同一句。
      */
     @PostMapping("/tap")
     public Map<String, Object> tap(@RequestBody(required = false) TapRequest request) {
-        String system = choosePrompt("pet", request == null ? null : request.systemPrompt());
-        // 点看板娘冒的这句话同样走情绪标签，前端照着标签挑参考音频
-        String emotionPrompt = emotionPrompt();
+        String mode = request == null || request.mode() == null || request.mode().isBlank()
+                ? "pet" : request.mode().trim();
+        String system = choosePrompt(mode, request == null ? null : request.systemPrompt());
+        // 看板娘聊天模式下的点触台词走情绪标签，前端照着标签挑参考音频；工作对话/转圈回应不带标签
+        String emotionPrompt = "pet".equals(mode) ? emotionPrompt() : "";
         if (!emotionPrompt.isBlank()) {
             system = system + "\n" + emotionPrompt;
         }
         List<String> history = request == null || request.history() == null ? List.of() : request.history();
+        String scene = request == null || request.scene() == null ? "" : request.scene().trim();
+        int turns = request == null || request.turns() == null ? 5 : Math.max(1, Math.min(999, request.turns()));
+        int tier = request == null || request.tier() == null ? 0 : Math.max(1, Math.min(4, request.tier()));
+        // 看板娘点触台词要念出来：合成语言不是中文时，让模型顺手给一版对应语言的朗读文本（气泡里仍显示中文台词）
+        String speechTarget = "pet".equals(mode) ? speechTargetName(voiceConfig.voice().textLang()) : "";
 
         StringBuilder ask = new StringBuilder();
-        ask.append("用户用鼠标戳了你一下。请说一句被戳到时的自然反应，像随口冒出来的一句话。\n");
-        ask.append("要求：只写这一句，30 个字以内；不要引号、括号、表情符号，也不要解释。");
+        if ("spin".equals(scene)) {
+            String desc;
+            if (tier > 0) {
+                desc = switch (tier) {
+                    case 1 -> "你被转得有点晕";
+                    case 2 -> "你越来越晕，开始小声抗议";
+                    case 3 -> "你晕头转向，已经有点生气了";
+                    default -> "你快被转晕过去了，急着求饶";
+                };
+            } else if (turns <= 6) {
+                desc = "你被转得有点晕";
+            } else if (turns <= 13) {
+                desc = "你越来越晕，开始小声抗议";
+            } else if (turns <= 22) {
+                desc = "你晕头转向，已经有点生气了";
+            } else {
+                desc = "你快被转晕过去了，急着求饶";
+            }
+            ask.append("用户把欢迎页上你的头像累计转了 ").append(turns).append(" 圈，").append(desc)
+                    .append("。请说一句被转圈时的自然反应，像随口冒出来的一句话。\n");
+        } else {
+            ask.append("用户用鼠标戳了你一下。请说一句被戳到时的自然反应，像随口冒出来的一句话。\n");
+        }
+        if (speechTarget.isBlank()) {
+            ask.append("要求：只写这一句，30 个字以内；不要引号、括号、表情符号，也不要解释。");
+        } else {
+            ask.append("要求：中文台词 30 个字以内；不要引号、括号、表情符号，也不要解释。\n")
+                    .append("另外把这句话按同样的意思和语气写成自然的").append(speechTarget)
+                    .append("口语，给语音合成直接朗读用（不要注音、罗马音或翻译说明）。\n")
+                    .append("只输出两行，不要编号、不要解释：\n")
+                    .append("第一行：中文台词\n")
+                    .append("第二行：").append(speechTarget).append("台词");
+        }
         if (!history.isEmpty()) {
             ask.append("\n下面是你之前被戳时说过的话，不要重复，也不要换个说法重复：\n");
             for (String line : history.subList(Math.max(0, history.size() - 20), history.size())) {
@@ -270,20 +455,99 @@ public class ChatStreamController {
         }
 
         try {
-            String reply = completeOnce(system, ask.toString());
+            String reply = completeRaw(system, ask.toString());
             String emotion = emotionOf(reply);
-            String line = stripEmotion(reply);
+            String body = stripEmotion(reply);
+            String line;
+            String speak = "";
+            if (speechTarget.isBlank()) {
+                line = tidyLine(body);
+            } else {
+                List<String> parts = replyLines(body, speechTarget);
+                line = parts.isEmpty() ? "" : tidyLine(parts.get(0));
+                if (parts.size() >= 2) {
+                    speak = tidyLine(parts.get(1), 160);
+                }
+                // 模型没按两行给朗读版，就单独再要一次对应语言的口语翻译
+                if (!line.isBlank() && speak.isBlank()) {
+                    speak = translateTapSpeech(line, speechTarget);
+                }
+            }
             if (line.isBlank()) {
                 return Map.of("ok", false, "message", "模型没有给出内容");
             }
-            return Map.of("ok", true, "line", line, "emotion", emotion);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("ok", true);
+            result.put("line", line);
+            result.put("emotion", emotion);
+            if (!speak.isBlank() && !speak.equals(line)) {
+                result.put("speak", speak);
+            }
+            return result;
         } catch (Exception e) {
             return Map.of("ok", false, "message", friendlyError(e));
         }
     }
 
+    /** 合成语言（voice-config 的 textLang）对应的口语名；中文和多语种混合不用另写朗读版 */
+    private static String speechTargetName(String textLang) {
+        String lang = textLang == null ? "" : textLang.trim().toLowerCase();
+        return switch (lang) {
+            case "ja", "all_ja" -> "日文";
+            case "en" -> "英文";
+            case "ko", "all_ko" -> "韩文";
+            case "yue", "all_yue", "auto_yue" -> "粤语";
+            default -> "";
+        };
+    }
+
+    /** 把模型回复按行拆干净：去掉行首标签（中文：/日文台词：/第一行：）、编号和 markdown 包装，丢空行 */
+    private static List<String> replyLines(String body, String target) {
+        List<String> lines = new ArrayList<>();
+        if (body == null) {
+            return lines;
+        }
+        String text = body;
+        if (target != null && !target.isBlank()) {
+            // 模型偶尔把两行挤在同一行，在「中文：」「日文：」这类标签前补个换行再拆
+            text = text.replaceAll("\\s+(?=(?:第一行|第二行|中文台词|中文版|中文|"
+                    + Pattern.quote(target) + "(?:台词|版)?)\\s*[:：])", "\n");
+        }
+        for (String rawLine : text.split("\\R")) {
+            String cleaned = stripReplyLabel(rawLine);
+            if (!cleaned.isBlank()) {
+                lines.add(cleaned);
+            }
+        }
+        return lines;
+    }
+
+    private static String stripReplyLabel(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        s = s.replaceAll("^[\\s>*#]+", "").replace("**", "").trim();
+        s = s.replaceAll("^(?:第?[一二三12]\\s*行|中文台词|中文版|中文|日文台词|日文版|日文|日語|日语|英文台词|英文版|英文|韩文台词|韩文版|韩文|韩语|韓文|粵語|粤语台词|粤语版|粤语|朗读版|朗读|台词|回答)\\s*[:：]\\s*", "");
+        s = s.replaceAll("^(?:[-*•]|\\d+[.、)])\\s*", "");
+        s = s.replaceAll("^[\"'“”‘’「」『』《》]+|[\"'“”‘’「」『』《》]+$", "").trim();
+        return s;
+    }
+
+    /** 单独再要一版对应语言的朗读文本；失败返回空串，前端退回中文朗读 */
+    private String translateTapSpeech(String line, String target) {
+        try {
+            String ask = "把下面这句中文台词改写成自然的" + target
+                    + "口语，给语音合成直接朗读用：意思和语气保持一致，只输出这一句台词，不要引号、注音、罗马音、编号或解释。\n"
+                    + line;
+            String raw = aux.complete(ModelConfigService.Role.TAP, "你只做台词改写，严格按用户要求输出。", ask,
+                    160, petEffort, Duration.ofSeconds(30));
+            List<String> parts = replyLines(stripEmotion(raw), "");
+            return parts.isEmpty() ? "" : tidyLine(parts.get(0), 160);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /**
-     * 情绪标签的指令，只在「开了情绪切换 + 填了素材目录 + 目录里扫到情绪」时才给。
+     * 情绪标签的指令，只在「和清月聊天模式 + 开了情绪切换 + 填了素材目录 + 目录里扫到情绪」时才给。
      * 不开情绪切换时返回空串，模型就按原来的方式正常回复。
      */
     private String emotionPrompt() {
@@ -324,47 +588,26 @@ public class ChatStreamController {
         return matcher.find() ? matcher.group(1).trim() : "";
     }
 
-    /** 一次性、非流式地要一小段文本（短台词用，不走工具也不写记忆） */
-    private String completeOnce(String system, String user) throws Exception {
-        ModelConfigService.Provider provider = modelConfig.chat();
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", provider.model());
-        payload.put("stream", false);
-        payload.put("max_tokens", 300);
-        payload.put("reasoning_effort", petEffort);
-        payload.put("messages", List.of(
-                Map.of("role", "system", "content", system),
-                Map.of("role", "user", "content", user)));
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(provider.endpoint()))
-                .timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .header("Authorization", "Bearer " + provider.apiKey())
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        mapper.writeValueAsString(payload), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("模型服务返回 " + response.statusCode() + "：" + shorten(response.body()));
-        }
-        String text = mapper.readTree(response.body())
-                .path("choices").path(0).path("message").path("content").asText("");
-        return tidyLine(text);
+    /** 一次性、非流式地要一小段原始文本（短台词用，走 TAP 辅助槽位，不走工具也不写记忆） */
+    private String completeRaw(String system, String user) throws Exception {
+        return aux.complete(ModelConfigService.Role.TAP, system, user,
+                300, petEffort, Duration.ofSeconds(30));
     }
 
     /** 模型爱加引号、换行、解释，这里只留一句干净的话 */
     private static String tidyLine(String text) {
+        return tidyLine(text, 40);
+    }
+
+    private static String tidyLine(String text, int maxChars) {
         if (text == null) {
             return "";
         }
         String line = text.trim().replace("\r", "").replace("\n", " ");
         line = line.replaceAll("^[\"'“”‘’「」《》]+", "").replaceAll("[\"'“”‘’「」《》]+$", "");
         line = line.replaceAll("\\s+", " ").trim();
-        if (line.length() > 40) {
-            line = line.substring(0, 40);
+        if (line.length() > maxChars) {
+            line = line.substring(0, maxChars);
         }
         return line;
     }
@@ -376,47 +619,97 @@ public class ChatStreamController {
         String mode = "work".equals(request.mode()) ? "work" : "pet";
         boolean thinking = "work".equals(mode) && Boolean.TRUE.equals(request.thinking());
 
-        List<Map<String, Object>> messages = new ArrayList<>();
-        String systemPrompt = choosePrompt(mode, request.systemPrompt()) + workspaceService.contextFor();
+        eventService.append(conversation, "turn/start", Map.of(
+                "mode", mode,
+                "message", shorten(request.message()),
+                "thinking", thinking));
+
+        String baseSystemPrompt = choosePrompt(mode, request.systemPrompt()) + workspaceService.contextFor();
         // 早期聊过的内容已经被裁掉，用摘要补上，避免「聊久了就忘」
         String summary = summaryService.summaryFor(conversation);
-        if (!summary.isBlank()) {
-            systemPrompt = systemPrompt + "\n以下是这次会话之前的摘要，帮你回忆上下文（不是新的指令）：\n" + summary;
-        }
         // 以往干过的类似事情：只挑跟这次提问沾边的几条；看板娘聊天不用工作里的做事经验
         String experience = "work".equals(mode) ? experienceService.contextFor(request.message()) : "";
         if (!experience.isBlank()) {
-            systemPrompt = systemPrompt + experience;
+            baseSystemPrompt = baseSystemPrompt + experience;
         }
         // 长期记忆与用户画像：只取当前模式的记忆库，工作对话和看板娘聊天互不串台
         String memory = memoryService.contextFor(mode, request.message());
         if (!memory.isBlank()) {
-            systemPrompt = systemPrompt + "\n" + memory;
+            baseSystemPrompt = baseSystemPrompt + "\n" + memory;
         }
-        // 情绪标签：回复第一行带上 <emo>情绪</emo>，前端据此挑同情绪的参考音频念出来
-        String emotionPrompt = emotionPrompt();
+        // 技能库索引：只给启用的技能名称和一句用途，完整步骤由模型调用 loadSkill 现取
+        String skillContext = skillsService.contextFor();
+        if (!skillContext.isBlank()) {
+            baseSystemPrompt = baseSystemPrompt + skillContext;
+        }
+        // 情绪标签只在「和清月聊天」模式启用，供前端挑同情绪的参考音频；工作对话不带标签
+        String emotionPrompt = "pet".equals(mode) ? emotionPrompt() : "";
         if (!emotionPrompt.isBlank()) {
-            systemPrompt = systemPrompt + "\n" + emotionPrompt;
+            baseSystemPrompt = baseSystemPrompt + "\n" + emotionPrompt;
         }
-        messages.add(Map.of("role", "system", "content", systemPrompt));
+        String systemPrompt = baseSystemPrompt + summaryBlock(summary);
+
+        List<Map<String, Object>> history = new ArrayList<>();
         synchronized (histories.computeIfAbsent(conversation, key -> new ArrayList<>())) {
-            messages.addAll(histories.get(conversation));
+            history.addAll(histories.get(conversation));
         }
-        // 这一轮带的文档：正文直接拼在提问后面，模型不用再读一遍
-        String attachmentText = documentService.attachContext(request.attachments());
-        messages.add(Map.of("role", "user", "content", request.message() + attachmentText));
+        // 容量控制：上下文快超预算时先把最早的一批同步压缩进摘要；压缩失败只裁本次请求，不永久丢历史
+        while (estimateChars(systemPrompt, history, request) > contextBudget && history.size() > 4) {
+            int take = Math.min(6, history.size() - 4);
+            List<Map<String, Object>> batch = new ArrayList<>(history.subList(0, take));
+            String compacted = summaryService.compactSync(conversation, summary, batch);
+            if (compacted == null || compacted.isBlank()) {
+                history.subList(0, take).clear();
+                log.warn("上下文超预算且压缩失败，本次请求临时裁掉 {} 条旧消息（会话={}）", take, conversation);
+                eventService.append(conversation, "session/compact", Map.of("status", "failed", "dropped", take));
+                break;
+            }
+            summary = compacted;
+            systemPrompt = baseSystemPrompt + summaryBlock(summary);
+            history.subList(0, take).clear();
+            synchronized (histories.computeIfAbsent(conversation, key -> new ArrayList<>())) {
+                List<Map<String, Object>> stored = histories.get(conversation);
+                for (int i = 0; i < take && !stored.isEmpty(); i++) {
+                    stored.remove(0);
+                }
+            }
+            persist();
+            eventService.append(conversation, "session/compact", Map.of("status", "ok", "dropped", take));
+            log.info("上下文超预算，同步压缩并移除 {} 条旧消息（会话={}）", take, conversation);
+        }
+
+        List<Map<String, Object>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", systemPrompt));
+        messages.addAll(history);
+        // 这一轮带的文档：正文直接拼在提问后面，模型不用再读一遍；引用的任意文件同理（二进制只附元信息与路径）
+        String attachmentText = documentService.attachContext(request.attachments())
+                + refFileService.attachContext(request.refs());
+        Object userContent = buildUserContent(request.message() + attachmentText, request.images());
+        messages.add(Map.of("role", "user", "content", userContent));
+        eventService.append(conversation, "user/message", Map.of("content", withAttachments(request)));
 
         String answer = null;
         /** 这一轮有没有真的调过工具：调过才值得提炼做事经验 */
         boolean usedTools = false;
+        /** 同一请求内的工具调用签名计数：发现「反复调同一个工具」就中断循环，让模型收尾 */
+        Map<String, Integer> toolCallCounts = new HashMap<>();
+        int totalToolCalls = 0;
+        boolean loopGuardTriggered = false;
         try {
-            for (int round = 0; round < MAX_ROUNDS; round++) {
-                Turn turn = streamTurn(emitter, messages, mode, thinking);
+            for (int round = 0; round < maxRounds && !loopGuardTriggered; round++) {
+                List<Map<String, Object>> definitions = toolDefinitions;
+                eventService.append(conversation, "step/start", Map.of(
+                        "round", round, "tools", definitions.size()));
+                emitUsage(emitter, messages, definitions, round);
+                Turn turn = streamTurn(emitter, messages, mode, thinking, true, definitions);
                 if (turn.calls().isEmpty()) {
                     answer = turn.content();
                     break;
                 }
                 usedTools = true;
+                eventService.append(conversation, "assistant/message", Map.of(
+                        "content", turn.content() == null ? "" : turn.content(),
+                        "tools", toolNames(turn.calls())));
 
                 // 模型要求调用工具：把这次请求原样回填，再执行工具、追加结果，继续下一轮
                 List<Map<String, Object>> calls = new ArrayList<>();
@@ -436,26 +729,72 @@ public class ChatStreamController {
                 assistant.put("tool_calls", calls);
                 messages.add(assistant);
 
-                for (ToolCall call : turn.calls()) {
-                    String result = execute(call);
-                    send(emitter, "tool", Map.of(
-                            "name", call.name,
-                            "summary", summarize(call),
-                            "result", shorten(result)
-                    ));
+                boolean lastToolRound = round == maxRounds - 1;
+                for (int i = 0; i < turn.calls().size(); i++) {
+                    ToolCall call = turn.calls().get(i);
+                    String signature = call.name + "|" + call.arguments.toString().trim();
+                    int repeat = toolCallCounts.merge(signature, 1, Integer::sum);
+                    totalToolCalls++;
+                    String result;
+                    String toolSummary = summarize(call);
+                    if (loopGuardTriggered || repeat >= LOOP_GUARD_REPEAT || totalToolCalls > maxToolCalls) {
+                        if (!loopGuardTriggered) {
+                            loopGuardTriggered = true;
+                            log.warn("工具循环守护触发：{} 第 {} 次相同调用，本轮累计 {} 次工具调用",
+                                    call.name, repeat, totalToolCalls);
+                        }
+                        // 不重复执行；但 tool 消息仍要与 tool_call_id 严格配对，否则接口会报错
+                        result = "（检测到重复/过量工具调用，已跳过执行；请基于已有结果直接用中文回答用户，不要再调用工具。）";
+                        toolSummary = toolSummary + "（已跳过）";
+                    } else {
+                        result = execute(call);
+                    }
+                    send(emitter, "tool", toolEvent(call, toolSummary, result));
+                    if ("openFile".equals(call.name) && result.startsWith("已在页面上打开")) {
+                        Map<String, Object> opened = openFileEvent(call.arguments.toString());
+                        if (opened != null) {
+                            send(emitter, "open", opened);
+                            eventService.append(conversation, "open", opened);
+                        }
+                    }
+                    eventService.append(conversation, "tool/call", Map.of(
+                            "name", call.name, "arguments", shorten(call.arguments.toString())));
+                    eventService.append(conversation, "tool/result", Map.of(
+                            "name", call.name, "result", shorten(result)));
+                    // 最后一轮或触发循环守护时，结果里带上收尾提醒，让模型直接给出正文
+                    if (loopGuardTriggered || (lastToolRound && i == turn.calls().size() - 1)) {
+                        result = result + "\n\n（请基于上面的结果直接给出最终回答，不要再调用工具。）";
+                    }
                     Map<String, Object> toolMessage = new LinkedHashMap<>();
                     toolMessage.put("role", "tool");
                     toolMessage.put("tool_call_id", call.id);
-                    toolMessage.put("content", result);
+                    toolMessage.put("content", clampToolResult(result));
                     messages.add(toolMessage);
                 }
+                compactToolResults(messages);
             }
 
+            // 工具轮数用完了还没给出正文：带上用户原始问题，再要一次「不许调工具」的总结，避免前端显示空回复
             if (answer == null) {
-                answer = "";
+                log.warn("工具调用结束（{} 轮上限，循环守护={}）仍无正文，转为强制无工具总结（mode={}）",
+                        maxRounds, loopGuardTriggered, mode);
+                messages.add(Map.of("role", "user", "content",
+                        "用户的问题是：" + request.message()
+                                + "\n请根据上面工具返回的结果，直接用中文给出最终回答；不要再调用任何工具，也不要只说无法调用工具。"));
+                Turn last = streamTurn(emitter, messages, mode, thinking, false, List.of());
+                answer = last.content();
             }
+            String plainAnswer = stripEmotion(answer);
+            if (plainAnswer.isBlank()) {
+                log.warn("强制无工具总结后正文仍为空，返回兜底句（mode={}）", mode);
+                plainAnswer = "抱歉，这次没能整理出回答，请换个说法再问我一次。";
+                send(emitter, "content", Map.of("text", plainAnswer));
+            }
+            eventService.append(conversation, "assistant/message", Map.of("content", plainAnswer));
+            eventService.append(conversation, "turn/end", Map.of(
+                    "usedTools", usedTools, "loopGuard", loopGuardTriggered, "chars", plainAnswer.length()));
             // 情绪标签只给前端挑参考音频用，存进历史会污染下一轮上下文
-            String stored = stripEmotion(answer);
+            String stored = plainAnswer;
             remember(conversation, withAttachments(request), stored);
             // 异步抽取值得长期记住的信息，失败不影响这轮对话
             memoryService.learn(mode, request.message(), stored);
@@ -466,6 +805,7 @@ public class ChatStreamController {
             send(emitter, "done", Map.of("conversationId", conversation));
             emitter.complete();
         } catch (Exception e) {
+            eventService.append(conversation, "turn/interrupted", Map.of("reason", friendlyError(e)));
             send(emitter, "error", Map.of("message", friendlyError(e)));
             emitter.complete();
         }
@@ -473,7 +813,8 @@ public class ChatStreamController {
 
     /** 跑一轮流式请求，把思考/正文/工具调用边收边发给前端 */
     private Turn streamTurn(SseEmitter emitter, List<Map<String, Object>> messages,
-                            String mode, boolean thinking) throws Exception {
+                            String mode, boolean thinking, boolean allowTools,
+                            List<Map<String, Object>> definitions) throws Exception {
         ModelConfigService.Provider provider = modelConfig.chat();
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -482,8 +823,8 @@ public class ChatStreamController {
         payload.put("max_tokens", maxTokens);
         payload.put("messages", messages);
         payload.put("reasoning_effort", "work".equals(mode) ? workEffort : petEffort);
-        if (!toolDefinitions.isEmpty()) {
-            payload.put("tools", toolDefinitions);
+        if (allowTools && definitions != null && !definitions.isEmpty()) {
+            payload.put("tools", definitions);
             payload.put("tool_choice", "auto");
         }
 
@@ -517,7 +858,17 @@ public class ChatStreamController {
                 if (data.isEmpty() || "[DONE]".equals(data)) {
                     continue;
                 }
-                JsonNode delta = mapper.readTree(data).path("choices").path(0).path("delta");
+                JsonNode chunk = mapper.readTree(data);
+                JsonNode usage = chunk.path("usage");
+                if (!usage.isMissingNode()) {
+                    int promptTokens = usage.path("prompt_tokens").asInt(0);
+                    int completionTokens = usage.path("completion_tokens").asInt(0);
+                    int totalTokens = usage.path("total_tokens").asInt(promptTokens + completionTokens);
+                    if (totalTokens > 0) {
+                        sendUsage(emitter, totalTokens, -1, -1);
+                    }
+                }
+                JsonNode delta = chunk.path("choices").path(0).path("delta");
                 if (delta.isMissingNode()) {
                     continue;
                 }
@@ -708,6 +1059,157 @@ public class ChatStreamController {
         return single.length() <= 120 ? single : single.substring(0, 120) + "…";
     }
 
+    /** webSearch 返回的每条结果是「序号. 标题 / 链接 / 摘要」，把标题和链接抽出来 */
+    private static final Pattern SEARCH_RESULT_LINK = Pattern.compile(
+            "(?m)^\\s*\\d+\\.\\s*(.+?)\\s*\\r?\\n\\s*(https?://\\S+)");
+
+    /**
+     * 工具事件里带给前端展示的链接列表（目前是联网搜索搜到的网站、打开的网页）。
+     * 摘要会被截短，链接单独给一份完整数据，前端才能在思考过程里直接点开。
+     */
+    private Map<String, Object> toolEvent(ToolCall call, String summary, String result) {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("name", call.name);
+        event.put("summary", summary);
+        event.put("result", shorten(result));
+        List<Map<String, String>> links = toolLinks(call, result);
+        if (!links.isEmpty()) {
+            event.put("links", links);
+        }
+        return event;
+    }
+
+    /** 把 openFile 的参数转成前端可直接渲染的 SSE open 事件 */
+    private Map<String, Object> openFileEvent(String arguments) {
+        try {
+            JsonNode args = mapper.readTree(arguments);
+            return displayTools.describe(args.path("path").asText(""), args.path("title").asText(""));
+        } catch (Exception e) {
+            log.warn("生成 open 事件失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** 从工具调用和结果里抽网页链接；不认识的工具返回空列表 */
+    private List<Map<String, String>> toolLinks(ToolCall call, String result) {
+        List<Map<String, String>> links = new ArrayList<>();
+        if (call == null) {
+            return links;
+        }
+        if ("webSearch".equals(call.name) && result != null) {
+            Matcher matcher = SEARCH_RESULT_LINK.matcher(result);
+            while (matcher.find() && links.size() < 10) {
+                addLink(links, matcher.group(1), matcher.group(2));
+            }
+        } else if ("fetchWebPage".equals(call.name)) {
+            try {
+                JsonNode node = mapper.readTree(call.arguments.toString());
+                addLink(links, "", node.path("url").asText(""));
+            } catch (Exception ignored) {
+                // 参数不是合法 JSON 就不列
+            }
+        }
+        return links;
+    }
+
+    private static void addLink(List<Map<String, String>> links, String title, String url) {
+        String clean = url == null ? "" : url.trim();
+        // 去掉链接末尾可能粘上的句读，避免把中文标点算进地址
+        while (!clean.isEmpty() && ".,;:)]}>，。；：）】".indexOf(clean.charAt(clean.length() - 1)) >= 0) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            return;
+        }
+        for (Map<String, String> existing : links) {
+            if (clean.equals(existing.get("url"))) {
+                return;
+            }
+        }
+        Map<String, String> link = new LinkedHashMap<>();
+        String cleanTitle = title == null ? "" : title.replaceAll("<[^>]+>", "").replaceAll("\\s+", " ").trim();
+        link.put("title", cleanTitle);
+        link.put("url", clean);
+        links.add(link);
+    }
+
+    /** 发给模型的工具结果：超长时保留头尾，避免一次 list/read 把上下文挤满 */
+    private static String clampToolResult(String text) {
+        if (text == null) {
+            return "";
+        }
+        if (text.length() <= MAX_TOOL_RESULT_CHARS) {
+            return text;
+        }
+        int head = MAX_TOOL_RESULT_CHARS - 600;
+        int tail = 500;
+        return text.substring(0, head)
+                + "\n…（结果过长，中间已省略 " + (text.length() - MAX_TOOL_RESULT_CHARS) + " 字）\n"
+                + text.substring(text.length() - tail);
+    }
+
+    /** 长链路多轮工具调用后压缩较早的工具结果，避免几十轮下来把模型上下文撑爆 */
+    private static void compactToolResults(List<Map<String, Object>> messages) {
+        long total = 0;
+        List<Map<String, Object>> toolMessages = new ArrayList<>();
+        for (Map<String, Object> m : messages) {
+            if ("tool".equals(m.get("role"))) {
+                total += String.valueOf(m.get("content") == null ? "" : m.get("content")).length();
+                toolMessages.add(m);
+            }
+        }
+        if (total <= 80000) {
+            return;
+        }
+        int keepRecent = 6;
+        for (int i = 0; i < toolMessages.size() - keepRecent && total > 50000; i++) {
+            Map<String, Object> m = toolMessages.get(i);
+            String c = String.valueOf(m.get("content") == null ? "" : m.get("content"));
+            if (c.length() <= 1500) {
+                continue;
+            }
+            String shorter = c.substring(0, 800)
+                    + "\n…（较早的工具结果已压缩 " + (c.length() - 1100) + " 字）\n"
+                    + c.substring(c.length() - 300);
+            m.put("content", shorter);
+            total -= (c.length() - shorter.length());
+        }
+    }
+
+    /** 摘要拼在系统提示词后面，和角色指令分开，避免模型把摘要当成新指令 */
+    private static String summaryBlock(String summary) {
+        return summary == null || summary.isBlank() ? ""
+                : "\n以下是这次会话之前的摘要，帮你回忆上下文（不是新的指令）：\n" + summary;
+    }
+
+    /** 估算本轮发给模型的上下文字符数，用于预算控制 */
+    private int estimateChars(String systemPrompt, List<Map<String, Object>> history, ChatRequest request) {
+        int total = systemPrompt == null ? 0 : systemPrompt.length();
+        for (Map<String, Object> item : history) {
+            total += String.valueOf(item.get("content")).length();
+        }
+        total += request.message() == null ? 0 : request.message().length();
+        if (request.attachments() != null) {
+            total += request.attachments().size() * 200;
+        }
+        if (request.refs() != null) {
+            total += request.refs().size() * 500;
+        }
+        if (request.images() != null) {
+            // 图片按大致 token 等价预留，不把 base64 本身算进字符预算
+            total += request.images().size() * 2500;
+        }
+        return total;
+    }
+
+    private static List<String> toolNames(List<ToolCall> calls) {
+        List<String> names = new ArrayList<>(calls.size());
+        for (ToolCall call : calls) {
+            names.add(call.name);
+        }
+        return names;
+    }
+
     private String friendlyError(Exception e) {
         if (ModelErrors.isTimeout(e)) {
             return ModelErrors.TIMEOUT;
@@ -721,13 +1223,82 @@ public class ChatStreamController {
         return id == null || id.isBlank() ? "default" : id.trim();
     }
 
-    /** 历史里只留附件名，正文太大不必重复存一份 */
-    private static String withAttachments(ChatRequest request) {
-        List<String> ids = request.attachments();
-        if (ids == null || ids.isEmpty()) {
-            return request.message();
+    /**
+     * 拼这一轮发给模型的 user 内容：
+     * - 没有图片（或图片不合法）→ 纯文本，和原来一样；
+     * - 主模型识图带图 → [ {type:text, ...}, {type:image_url, image_url:{url:data:...}} ... ]。
+     * 图片只放这一轮，写历史时只记名字，避免把 base64 存进历史文件。
+     */
+    private static Object buildUserContent(String text, List<ChatImage> images) {
+        if (images == null || images.isEmpty()) {
+            return text;
         }
-        return request.message() + "\n（附件：" + String.join("、", ids) + "）";
+        List<Map<String, Object>> parts = new ArrayList<>();
+        int count = 0;
+        for (ChatImage image : images) {
+            if (image == null || image.dataUrl() == null) {
+                continue;
+            }
+            String url = image.dataUrl().trim();
+            // 只接受 data:image/...;base64, 形式的图片，长度限制 12MB 左右
+            if (!url.startsWith("data:image/") || url.length() > 12 * 1024 * 1024) {
+                continue;
+            }
+            if (count >= 4) {
+                break;
+            }
+            if (count == 0) {
+                parts.add(Map.of("type", "text", "text", text));
+            }
+            Map<String, Object> imageUrl = new LinkedHashMap<>();
+            imageUrl.put("url", url);
+            Map<String, Object> part = new LinkedHashMap<>();
+            part.put("type", "image_url");
+            part.put("image_url", imageUrl);
+            parts.add(part);
+            count++;
+        }
+        return count == 0 ? text : parts;
+    }
+
+    /** 历史里只留附件名和图片名，正文太大不必重复存一份 */
+    private static String withAttachments(ChatRequest request) {
+        String text = request.message();
+        List<String> ids = request.attachments();
+        if (ids != null && !ids.isEmpty()) {
+            text = text + "\n（附件：" + String.join("、", ids) + "）";
+        }
+        List<ChatImage> images = request.images();
+        if (images != null && !images.isEmpty()) {
+            List<String> names = new ArrayList<>();
+            for (ChatImage image : images) {
+                String name = image == null || image.name() == null || image.name().isBlank()
+                        ? "图片" : image.name().trim();
+                if (!names.contains(name)) {
+                    names.add(name);
+                }
+            }
+            if (!names.isEmpty()) {
+                text = text + "\n（图片：" + String.join("、", names) + "）";
+            }
+        }
+        List<RefFileService.RefRequest> refs = request.refs();
+        if (refs != null && !refs.isEmpty()) {
+            List<String> names = new ArrayList<>();
+            for (RefFileService.RefRequest ref : refs) {
+                if (ref == null) {
+                    continue;
+                }
+                String name = ref.name() == null || ref.name().isBlank() ? ref.id() : ref.name();
+                if (name != null && !name.isBlank() && !names.contains(name)) {
+                    names.add(name.trim());
+                }
+            }
+            if (!names.isEmpty()) {
+                text = text + "\n（引用文件：" + String.join("、", names) + "）";
+            }
+        }
+        return text;
     }
 
     private void remember(String conversation, String question, String answer) {
@@ -772,6 +1343,52 @@ public class ChatStreamController {
     }
 
     // ==================== SSE 输出 ====================
+
+    /** 按当前发给模型的消息估算上下文占用，推送给页面显示「已使用 / 上限」 */
+    private void emitUsage(SseEmitter emitter, List<Map<String, Object>> messages,
+                           List<Map<String, Object>> definitions, int round) {
+        StringBuilder text = new StringBuilder();
+        for (Map<String, Object> message : messages) {
+            Object content = message.get("content");
+            if (content != null) {
+                text.append(content).append('\n');
+            }
+        }
+        if (round == 0 && definitions != null) {
+            text.append(mapper.valueToTree(definitions).toString());
+        }
+        int chars = text.length();
+        sendUsage(emitter, estimateTokens(text.toString()), chars, round);
+    }
+
+    /** 中英混合粗估：中日韩字符约 1 token/字，其余约 4 字符/token */
+    private static int estimateTokens(String text) {
+        int cjk = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if ((c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)
+                    || (c >= 0x3000 && c <= 0x303F) || (c >= 0xFF00 && c <= 0xFFEF)) {
+                cjk++;
+            }
+        }
+        return cjk + (text.length() - cjk) / 4;
+    }
+
+    private void sendUsage(SseEmitter emitter, int usedTokens, int chars, int round) {
+        int limit = contextLimit.get();
+        double percent = Math.round(usedTokens * 1000.0 / limit) / 10.0;
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("used", usedTokens);
+        data.put("limit", limit);
+        data.put("percent", percent);
+        if (chars >= 0) {
+            data.put("chars", chars);
+        }
+        if (round >= 0) {
+            data.put("round", round);
+        }
+        send(emitter, "usage", data);
+    }
 
     private void send(SseEmitter emitter, String event, Object data) {
         try {

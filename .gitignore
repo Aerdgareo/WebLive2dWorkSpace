@@ -38,3 +38,6 @@ credentials.json
 *.zip
 *.7z
 *.rar
+
+# IDE 运行配置
+.run/

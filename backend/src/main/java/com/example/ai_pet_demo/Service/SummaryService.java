@@ -58,8 +58,7 @@ public class SummaryService {
             """;
 
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    private final HttpClient http;
-    private final ModelConfigService modelConfig;
+    private final AuxModelService aux;
     private final int maxTokens;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
@@ -77,13 +76,11 @@ public class SummaryService {
 
     private final Path storeFile;
 
-    public SummaryService(ModelConfigService modelConfig,
+    public SummaryService(AuxModelService aux,
                           @Value("${ai.max-tokens:8192}") int maxTokens,
-                          @Value("${ai.summary.file:}") String storeFileConfig,
-                          HttpClient http) {
-        this.modelConfig = modelConfig;
+                          @Value("${ai.summary.file:}") String storeFileConfig) {
+        this.aux = aux;
         this.maxTokens = maxTokens;
-        this.http = http;
         String path = storeFileConfig == null || storeFileConfig.isBlank()
                 ? Path.of(System.getProperty("user.home"), ".qingyue", "summaries.json").toString()
                 : storeFileConfig;
@@ -104,6 +101,39 @@ public class SummaryService {
             save();
         }
         pending.remove(key(conversationId));
+    }
+
+    /** 会话分叉时把源会话的摘要复制给新会话 */
+    public synchronized void setSummary(String conversationId, String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        summaries.put(key(conversationId), text.length() <= MAX_SUMMARY ? text : text.substring(0, MAX_SUMMARY));
+        save();
+    }
+
+    /**
+     * 同步压缩一小批被裁掉的消息；失败返回空串，调用方据此保留原始历史，不丢数据。
+     * 用在上下文即将超预算时，避免把超长请求直接发给模型。
+     */
+    public String compactSync(String conversationId, String existing, List<Map<String, Object>> dropped) {
+        if (dropped == null || dropped.isEmpty()) {
+            return "";
+        }
+        String id = key(conversationId);
+        try {
+            String text = summarizeWithRetry(existing == null ? "" : existing, dropped);
+            if (text != null && !text.isBlank()) {
+                synchronized (this) {
+                    summaries.put(id, text);
+                    save();
+                }
+                return text;
+            }
+        } catch (Exception e) {
+            log.warn("同步压缩失败（{}）：{}", id, ModelErrors.reason(e));
+        }
+        return "";
     }
 
     /**
@@ -128,8 +158,8 @@ public class SummaryService {
             return;
         }
         executor.submit(() -> {
+            List<Map<String, Object>> batch = List.of();
             try {
-                List<Map<String, Object>> batch;
                 synchronized (buffer) {
                     batch = new ArrayList<>(buffer);
                     buffer.clear();
@@ -137,15 +167,19 @@ public class SummaryService {
                 if (batch.isEmpty()) {
                     return;
                 }
-                String text = summarize(summaryFor(id), batch);
+                String text = summarizeWithRetry(summaryFor(id), batch);
                 if (!text.isBlank()) {
                     synchronized (this) {
                         summaries.put(id, text);
                         save();
                     }
+                } else {
+                    restorePending(id, buffer, batch);
                 }
             } catch (Exception e) {
                 log.warn("会话摘要生成失败（{}）：{}", id, ModelErrors.reason(e));
+                // 失败回滚：这批消息放回队首等下一轮再试，不静默丢掉
+                restorePending(id, buffer, batch);
             } finally {
                 running.remove(id);
             }
@@ -154,50 +188,56 @@ public class SummaryService {
 
     // ==================== 内部实现 ====================
 
-    /** 调模型把旧摘要和新对话合并成一段 */
+    /** 压缩失败时把待压缩消息放回缓冲区最前面，按上限截断防止无限堆积 */
+    private void restorePending(String id, List<Map<String, Object>> buffer, List<Map<String, Object>> batch) {
+        if (batch == null || batch.isEmpty()) {
+            return;
+        }
+        synchronized (buffer) {
+            for (int i = batch.size() - 1; i >= 0; i--) {
+                buffer.add(0, batch.get(i));
+            }
+            while (buffer.size() > PENDING_LIMIT * 3) {
+                buffer.remove(buffer.size() - 1);
+            }
+        }
+    }
+
+    /** 压缩请求失败时，用更短的输入再试一次（DSH 0.4 同类问题：连压缩本身都可能超上下文） */
+    private String summarizeWithRetry(String existing, List<Map<String, Object>> messages) throws Exception {
+        try {
+            return summarize(existing, messages);
+        } catch (Exception first) {
+            log.warn("上下文压缩请求失败，缩减输入后重试：{}", ModelErrors.reason(first));
+            int half = Math.max(1, messages.size() / 2);
+            return summarize(existing, messages.subList(messages.size() - half, messages.size()));
+        }
+    }
+
+    /** 调模型把旧摘要和新对话合并成一段；输入按「保留最近」裁剪，避免超过 MAX_INPUT */
     private String summarize(String existing, List<Map<String, Object>> messages) throws Exception {
-        StringBuilder dialog = new StringBuilder();
-        for (Map<String, Object> message : messages) {
+        List<String> lines = new ArrayList<>();
+        int used = 0;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            Map<String, Object> message = messages.get(i);
             String role = "assistant".equals(String.valueOf(message.get("role"))) ? "清月" : "用户";
             String text = String.valueOf(message.get("content"));
             if (text == null || text.isBlank()) {
                 continue;
             }
-            dialog.append(role).append("：").append(text).append("\n");
-            if (dialog.length() > MAX_INPUT) {
+            String line = role + "：" + text + "\n";
+            if (used + line.length() > MAX_INPUT) {
                 break;
             }
+            lines.add(0, line);
+            used += line.length();
         }
+        String dialog = String.join("", lines);
 
-        ModelConfigService.Provider provider = modelConfig.chat();
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", provider.model());
-        payload.put("stream", false);
-        payload.put("max_tokens", Math.min(maxTokens, 1024));
-        payload.put("messages", List.of(
-                Map.of("role", "system", "content", SUMMARY_PROMPT),
-                Map.of("role", "user", "content",
-                        "已有摘要：\n" + (existing == null || existing.isBlank() ? "（无）" : existing)
-                                + "\n\n新增对话：\n" + dialog)
-        ));
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(provider.endpoint()))
-                .timeout(Duration.ofMinutes(2))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .header("Authorization", "Bearer " + provider.apiKey())
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        mapper.writeValueAsString(payload), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response = http.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("模型服务返回 " + response.statusCode());
-        }
-        String content = mapper.readTree(response.body())
-                .path("choices").path(0).path("message").path("content").asText("").trim();
+        String content = aux.complete(ModelConfigService.Role.SUMMARY, SUMMARY_PROMPT,
+                "已有摘要：\n" + (existing == null || existing.isBlank() ? "（无）" : existing)
+                        + "\n\n新增对话：\n" + dialog,
+                Math.min(maxTokens, 1024), "", Duration.ofMinutes(2)).trim();
         if (content.isBlank() || content.contains("暂无")) {
             return "";
         }

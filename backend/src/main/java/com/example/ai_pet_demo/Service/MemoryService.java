@@ -76,7 +76,7 @@ public class MemoryService {
             """;
 
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    private final HttpClient http;
+    private final AuxModelService aux;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ai-memory-learn");
@@ -87,13 +87,10 @@ public class MemoryService {
     /** 模式 -> 记忆库；固定只有 work / pet 两个键 */
     private final Map<String, Store> stores = new LinkedHashMap<>();
     private final Path storeFile;
-    private final ModelConfigService modelConfig;
 
-    public MemoryService(ModelConfigService modelConfig,
-                         @Value("${ai.memory.file:}") String storeFileConfig,
-                         HttpClient http) {
-        this.modelConfig = modelConfig;
-        this.http = http;
+    public MemoryService(AuxModelService aux,
+                         @Value("${ai.memory.file:}") String storeFileConfig) {
+        this.aux = aux;
         for (String scope : SCOPES) {
             stores.put(scope, new Store());
         }
@@ -204,37 +201,10 @@ public class MemoryService {
     // ==================== 调用模型 ====================
 
     private String askModel(String question, String answer) throws Exception {
-        ModelConfigService.Provider provider = modelConfig.chat();
         String user = "用户说：" + cut(trim(question), 600)
                 + "\n清月答：" + cut(trim(answer), 400);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", provider.model());
-        payload.put("stream", false);
-        payload.put("max_tokens", 1200);
-        payload.put("reasoning_effort", "low");
-        payload.put("messages", List.of(
-                Map.of("role", "system", "content", LEARN_PROMPT),
-                Map.of("role", "user", "content", user)
-        ));
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(provider.endpoint()))
-                .timeout(Duration.ofSeconds(60))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .header("Authorization", "Bearer " + provider.apiKey())
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        mapper.writeValueAsString(payload), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response = http.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("模型服务返回 " + response.statusCode());
-        }
-        JsonNode root = mapper.readTree(response.body());
-        String content = root.path("choices").path(0).path("message").path("content").asText("");
+        String content = aux.complete(ModelConfigService.Role.EXTRACT, LEARN_PROMPT, user,
+                1200, "low", Duration.ofSeconds(60));
         if (content.isBlank()) {
             throw new IllegalStateException("模型没有返回内容");
         }

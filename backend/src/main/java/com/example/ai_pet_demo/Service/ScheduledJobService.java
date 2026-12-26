@@ -33,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * 定时任务：到点自动向模型发起一轮对话，把结果推给页面。
@@ -74,6 +75,10 @@ public class ScheduledJobService {
 
     /** 同一任务不并发执行 */
     private final Set<String> running = ConcurrentHashMap.newKeySet();
+    /** 正在执行的任务对应的 Future，取消后台任务时拿来打断请求 */
+    private final Map<String, Future<?>> runningFutures = new ConcurrentHashMap<>();
+    /** 后台任务登记处：每次执行登记成一条后台任务，页面据此显示「N 个后台任务运行中」 */
+    private final BackgroundTaskService taskService;
 
     /** 任务按创建顺序保存，所有读写都在 synchronized(this) 里 */
     private final Map<String, ScheduledJob> jobs = new LinkedHashMap<>();
@@ -83,10 +88,12 @@ public class ScheduledJobService {
     private final int maxTokens;
 
     public ScheduledJobService(ModelConfigService modelConfig,
+                               BackgroundTaskService taskService,
                                @Value("${ai.max-tokens:8192}") int maxTokens,
                                @Value("${ai.jobs.file:}") String storeFileConfig,
                                HttpClient http) {
         this.modelConfig = modelConfig;
+        this.taskService = taskService;
         this.maxTokens = maxTokens;
         this.http = http;
 
@@ -201,38 +208,79 @@ public class ScheduledJobService {
         if (!running.add(job.id())) {
             return;
         }
-        executor.submit(() -> {
-            String answer;
+        // 每次执行都登记成一条后台任务，页面据此显示「N 个后台任务运行中」并可取消
+        String taskId = taskService.start("job", job.title(), job.prompt(), job.mode(), job.id(), true, () -> {
+            Future<?> future = runningFutures.get(job.id());
+            if (future != null) {
+                future.cancel(true);
+            }
+        });
+        // 记下本次执行的 Future，收尾时只清理属于自己的那一条，避免误删紧接着启动的新一轮
+        Future<?>[] selfRef = new Future<?>[1];
+        Future<?> future = executor.submit(() -> {
             try {
-                answer = askModel(job);
-            } catch (Exception e) {
-                String message = friendly(e);
-                log.warn("定时任务 {} 执行失败：{}", job.title(), message);
+                if (taskService.isCancelled(taskId)) {
+                    return;
+                }
+                String answer;
+                try {
+                    answer = askModel(job);
+                } catch (Exception e) {
+                    if (taskService.isCancelled(taskId)) {
+                        return;
+                    }
+                    String message = friendly(e);
+                    log.warn("定时任务 {} 执行失败：{}", job.title(), message);
+                    taskService.fail(taskId, message);
+                    synchronized (this) {
+                        ScheduledJob stored = jobs.get(job.id());
+                        if (stored != null) {
+                            stored.setLastRunAt(System.currentTimeMillis());
+                            stored.setLastError(message);
+                            save();
+                        }
+                        pushEvent(job.id(), job.title(), job.mode(), message, true);
+                    }
+                    return;
+                }
+                if (taskService.isCancelled(taskId)) {
+                    return;
+                }
+                taskService.finish(taskId, answer);
+
                 synchronized (this) {
                     ScheduledJob stored = jobs.get(job.id());
                     if (stored != null) {
                         stored.setLastRunAt(System.currentTimeMillis());
-                        stored.setLastError(message);
+                        stored.setLastResult(answer);
+                        stored.setLastError(null);
                         save();
                     }
-                    pushEvent(job.id(), job.title(), job.mode(), message, true);
+                    pushEvent(job.id(), job.title(), job.mode(), answer, false);
                 }
-                running.remove(job.id());
-                return;
-            }
-
-            synchronized (this) {
-                ScheduledJob stored = jobs.get(job.id());
-                if (stored != null) {
-                    stored.setLastRunAt(System.currentTimeMillis());
-                    stored.setLastResult(answer);
-                    stored.setLastError(null);
-                    save();
+            } catch (Throwable t) {
+                // 兜底：别让异常把任务永远留在「运行中」
+                log.warn("定时任务 {} 执行异常：{}", job.title(), t.getMessage());
+                taskService.fail(taskId, "执行异常");
+            } finally {
+                Future<?> self = selfRef[0];
+                Future<?> current = runningFutures.get(job.id());
+                if (current == null || current == self) {
+                    runningFutures.remove(job.id());
+                    running.remove(job.id());
                 }
-                pushEvent(job.id(), job.title(), job.mode(), answer, false);
             }
-            running.remove(job.id());
         });
+        selfRef[0] = future;
+        runningFutures.put(job.id(), future);
+        // 取消可能发生在 Future 放进 map 之前：补一刀，并清掉运行标记
+        if (taskService.isCancelled(taskId) || future.isDone()) {
+            future.cancel(true);
+            if (runningFutures.get(job.id()) == future) {
+                runningFutures.remove(job.id());
+                running.remove(job.id());
+            }
+        }
     }
 
     /** 非流式调用模型；定时任务不需要逐字，拿完整结果就行 */

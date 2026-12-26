@@ -2,8 +2,8 @@
 
 一个跑在本地电脑上的看板娘：既能当作工作助手拆解任务、翻找文件，也能切换成桌面宠物形态陪你聊两句。
 
-- **后端**：Spring Boot 3 + Java 21，负责流式对话、工具调用、定时任务
-- **前端**：单页应用，工作对话卡片 + 看板娘形态，Live2D 模型渲染
+- **后端**：Spring Boot 3 + Java 21，负责流式对话、工具调用（文件 / 命令行 / 技能库 / ComfyUI 出图）、定时任务
+- **前端**：单页应用，工作对话卡片 + 看板娘形态 + 视频陪伴模式，Live2D 模型渲染
 
 ---
 
@@ -25,14 +25,14 @@
 
 **方式 A：一键启动（推荐）**
 
-双击项目根目录的 `启动后端.bat`，它会：
+双击项目根目录的 `启动.bat`，它会：
 
-1. 发现 8080 已经在跑，就直接打开页面；
-2. 找不到 jar 就先 `mvnw -q -DskipTests package` 打一次包（第一次启动会慢一些）；
+1. 从 8080 开始找空闲端口（被占用就自动顺延到 8081、8082…），发现后端已在跑就直接打开页面；
+2. 找不到 jar 就先打包一次（第一次启动会慢一些）；
 3. 在新窗口「清月后端」里启动后端，日志实时显示，**关掉这个窗口就停止服务**；
-4. 等 8080 起来后自动打开 <http://127.0.0.1:8080/viewer/index.html>，最多等 40 秒。
+4. 等后端起来后自动打开页面（如 <http://127.0.0.1:8081/viewer/index.html>），最多等 40 秒。
 
-改过后端代码想重新打包，可以在命令行里执行 `启动后端.bat build` 强制打包。
+改过后端代码想重新打包，可以在命令行里执行 `启动.bat build` 强制打包。
 
 **方式 B：命令行**
 
@@ -41,7 +41,7 @@ cd qingyue-pet\backend
 .\mvnw.cmd spring-boot:run
 ```
 
-首次启动会下载 Maven 依赖，界面出现 `Started AiPetDemoApplication` 即成功，后端监听 **8080**。
+首次启动会下载 Maven 依赖，界面出现 `Started AiPetDemoApplication` 即成功，后端默认监听 **8080**（被占用时用 `启动.bat` 会自动顺延）。
 
 也可以在 IDEA 里直接运行 `AiPetDemoApplication`。
 
@@ -68,16 +68,19 @@ VS Code 中右键 `frontend/index.html` → Open with Live Server → 访问 <ht
 
 ### 工作对话
 
-- 底部输入框输入内容，`Enter` 发送、`Shift + Enter` 换行
-- 回复逐字输出，比看板娘形态快（约 12ms/字）
+- 底部输入框输入内容，默认 `Enter` 发送、`Shift + Enter` 换行；快捷键可以在顶部「快捷键」面板里自定义（录制冲突检测、输入法 composing 不误触），存在浏览器本地
+- 回复跟随模型流式输出实时显示；看板娘闲聊仍保持逐字从容输出
 - 勾选「思考过程」后，会在回答上方折叠显示模型的推理和工具调用；默认开启
+- 输入条上方右侧有一个**上下文占用圆环**：弧长表示当前对话占用百分比（悬停看「X% · X.XK / 300.0K 上下文已使用」，≥80% 变红），点击可修改上限基准（可输入任意 K 值或一键选 300K / 600K / 1M），设置记在本地并同步后端
+- 每条 AI 回复下方有**复制**按钮，一键复制正文（自动剥掉情绪标签）
+- 清月用 `openFile` 打开的本地图片 / 文本 / PDF 会直接弹出预览，并在回复下方留一张文件卡片，随时可以再点开看
 - 左侧「对话」列表：每条对话独立保存，点一下切换，鼠标悬停条目可重命名、导出、删除（最后一条只会清空内容），标题栏的 + 新建一条
 - 左侧栏顶部有 **对话 / 文件** 两个页签：「文件」页签就是工作区的文件树，能展开目录、新建文件或文件夹、点文件预览修改保存、删除文件（详见「工作区」）
 - 窗口大小：拖动卡片右下角的手柄可以改宽高，双击手柄恢复默认，尺寸会记住
-- 顶部按钮：**记忆与画像**（书签图标）、**我的文档**、**定时任务**（时钟图标）、**工作区**（文件夹图标）、**模型管理**（跳转 `my-library.html`）、**角色提示词**（人像图标）、**API 设置**（齿轮图标）、**清空当前对话**
+- 顶部按钮：**快捷键**、**记忆与画像**（书签图标）、**我的文档**、**定时任务**（时钟图标）、**工作区**（文件夹图标）、**技能库**、**模型管理**（跳转 `my-library.html`）、**角色提示词**（人像图标）、**API 设置**（齿轮图标）、**清空当前对话**
 - 输入框左侧的图片按钮可以上传图片让清月看图（详见「图片识别」）；回形针可以上传文档，上传完会带到这一轮提问（详见「文档上传与编辑」）
 - 屏幕左侧的小把手可以收起看板娘，收起后把手仍露在外面，点一下就能叫回来（收起状态会记住）
-- 头像右下角的小圆点是**后端在线状态**：绿色表示正常，红色 + 状态文字「离线 · 后端没启动」表示后端没起来（页面每 15 秒自动重试，后端启动后会自动恢复，也可以双击 `启动后端.bat` 一键拉起）
+- 头像右下角的小圆点是**后端在线状态**：绿色表示正常，红色 + 状态文字「离线 · 后端没启动」表示后端没起来（页面每 15 秒自动重试，后端启动后会自动恢复，也可以双击 `启动.bat` 一键拉起）
 
 ### 联网搜索
 
@@ -311,7 +314,72 @@ ai.vision.model=qwen-vl-plus
 
 ---
 
-## 十二、配置
+## 十二、技能库与 ComfyUI 出图
+
+### 技能库
+
+入口：工作对话顶部的「技能库」。
+
+技能按 **Agent Skills 行业标准**组织：每条技能是一个目录，根目录下必须有 `SKILL.md`（YAML frontmatter 里的 `name` / `description` 就是技能身份），随包的 `references/`、`scripts/` 等文件一起存放在用户目录 `~/.qingyue/skills/`。
+
+| 能力 | 说明 |
+| --- | --- |
+| 内置技能 | 文件读写套路、压缩包处理等，开箱即用 |
+| 导入 | 支持标准 zip（单个文件 ≤30MB）；zip 里每个含 `SKILL.md` 的目录算一条技能 |
+| 编辑 | 面板里直接改 `SKILL.md` 正文与名称，保存即生效 |
+| 资源预览 | 随包文件可点开预览（`GET /ai/skills/{id}/resource`），越界路径直接 404 |
+| 导出 | 一键导出标准 zip，其他支持 Agent Skills 的工具也能直接认 |
+| 打开文件夹 | 在资源管理器里打开技能目录或技能根目录 |
+| 启停 | 每条技能可单独启用/停用；启用的技能以「name + description + 资源数」一行拼进系统提示词 |
+
+- 对话里清月按需 `loadSkill` 读完整说明、`readSkillResource` 读随包文件，不必把整个技能塞进上下文（渐进式披露）
+- 数据保存在 `~/.qingyue/skills/`，重启后仍在
+
+### 命令行执行（runCommand）
+
+清月具备 `runCommand` 工具，能在本机 `cmd /c` 下真实执行命令：
+
+- 子进程 PATH 会合并注册表里最新的用户 PATH，并扫描 `AppData\Roaming\Python\Python3*\Scripts` 兜底，所以新装到用户目录的 CLI（如 `comfyui-skill`）不用重启后端就能找到
+- 默认超时 60 秒（最多 300），输出封顶约 12000 字符
+- **安全边界**：`format`、`diskpart`、`shutdown`、`taskkill`、`reg delete`、`rmdir /s`、`del /f`、`rm -rf`、`Remove-Item` 等破坏性命令会被直接拦截
+- 执行后按真实退出码和输出汇报，不会编造结果
+
+### 工具调用轮数
+
+多步骤任务（出图、批量校验、多步排障）不会被早早截断：
+
+- `ai.max-rounds=30`（工具调用轮数）、`ai.max-tool-calls=120`（单次对话工具调用总次数），可在 `application.properties` 调整
+- 真正的防死循环由重复调用守护负责：同一签名的调用重复超过 4 次才触发
+- 工具结果累计超 8 万字符时自动压缩较早的结果（保留头尾），长链路也不会撑爆上下文
+- 工作对话提示词明确要求「一口气把工具链走到真实结果再回答，不要交半截方案让用户反复发继续」
+
+### ComfyUI 出图（comfyui-good-anima 技能）
+
+配合 [comfyui-good-anima](https://github.com/ShiroEirin/comfyui-good-anima) 技能包，清月可以走完整出图链路：读取技能 → Danbooru 标签校验 → 写 args → `comfyui-skill` CLI 提交 workflow → 等待出图 → `openFile` 打开给你看。
+
+环境要求：
+
+1. 本机装有 ComfyUI（默认按 `http://127.0.0.1:8888` 探测，技能包 `comfyui-manager/workspace/config.json` 里可改）
+2. `pip install comfyui-skill-cli`（装出来的命令名是 `comfyui-skill`，没有 `-cli` 后缀）
+3. workflow 依赖的自定义节点要装齐（缺什么，`comfyui-skill deps check` 会列出来；`AnimaBoosterLoader` / `AnimaTeaCache` / `FLS_SamplerV4` 缺失时 400 报 `missing_node_type`）
+4. workflow 里引用的模型文件（LoRA 等）名字要和本机 `models/loras` 里的相对路径完全一致（含子目录前缀，如 `anima\xxx.safetensors`）
+
+出图完成后图片保存在技能包 `runtime/comfyui-manager/outputs/` 下（ComfyUI 原生 output 目录也有一份），清月会用 `openFile` 直接打开展示。
+
+---
+
+## 十三、视频陪伴模式（看片模式）
+
+和清月一起看视频：前端通过 `voice/mpv_bridge.py`（默认 `http://127.0.0.1:8091`）驱动本机 mpv 播放，清月能感知播放进度、外挂字幕，还能「聊聊这段」「总结进度」。
+
+- **打开视频**：拖入视频文件或用面板选择，mpv 窗口独立于页面播放
+- **字幕**：自动识别视频同名外挂字幕（srt/ass/vtt 等，含同目录兜底）；字幕按钮展开 Artplayer 风格的层级菜单（主字幕 / 第二字幕 / 字幕大小 0.5×~3× / 位置），字幕字体支持从本机加载字体文件（`/fonts` 列出视频相关与系统字体）
+- **交互**：视频模式下输入条在右下角；「聊聊这段 / 总结进度」按当前对话模式（工作 / 闲聊）进行；点画面误触暂停、弹幕菜单点击穿透都已处理
+- 相关接口：`GET /ai/watch/status`、`POST /ai/watch/start`（后端）与 mpv_bridge 的 `/stat`、`/locate`、`/fonts`、`/font`、`/browse`、`/upload`、`/close?clean=1`
+
+---
+
+## 十四、配置
 
 模型接口（地址 / 密钥 / 模型名）可以直接在页面右上角「API 设置」里改，主模型和视觉模型各一份，保存后下一轮请求立即生效，存在 `~/.qingyue/api-config.json`。
 
@@ -325,11 +393,14 @@ ai.vision.model=qwen-vl-plus
 
 | 配置项 | 作用 | 默认值 |
 | --- | --- | --- |
-| `spring.ai.openai.api-key` | 模型接口密钥（页面未配置时使用） | 已内置一个 DeepSeek Key |
+| `spring.ai.openai.api-key` | 模型接口密钥（页面未配置时使用） | 优先读环境变量 `DEEPSEEK_API_KEY`，日常在页面「API 设置」里保存 |
 | `spring.ai.openai.base-url` | 接口地址（页面未配置时使用） | `https://api.deepseek.com` |
 | `spring.ai.openai.chat.options.model` | 使用的模型（页面未配置时使用） | `deepseek-flash` |
 | `ai.config.file` | 页面保存的接口配置存放位置 | 空，即 `~/.qingyue/api-config.json` |
 | `ai.max-tokens` | 单次回复最大 token | 8192 |
+| `ai.max-rounds` | 单次对话最多工具调用轮数 | 30 |
+| `ai.max-tool-calls` | 单次对话最多工具调用次数 | 120 |
+| `ai.context.limit-tokens` | 页面「上下文占用」百分比的上限基准（可在页面上改并同步后端） | 300000 |
 | `ai.work.reasoning-effort` | 工作对话思考强度 | `high` |
 | `ai.pet.reasoning-effort` | 看板娘思考强度（低更出话快） | `low` |
 | `ai.jobs.file` | 定时任务存储文件 | 空，即 `~/.qingyue/jobs.json` |
@@ -383,14 +454,28 @@ ai.vision.model=qwen-vl-plus
 | `DELETE /ai/workspace/file?path=` | 删除文件 |
 | `POST /ai/images` | 上传图片识别（multipart，字段名 `file`），返回文字描述 |
 | `GET /ai/images/status` | 视觉模型是否配置好 |
+| `POST /ai/tap` | 点看板娘现生成一句反应台词（30 字以内） |
+| `GET /ai/context/limit` | 读取上下文占用百分比的上限基准 |
+| `POST /ai/context/limit` | 修改上下文上限基准（body: `{"limit": 600000}`） |
+| `GET /ai/events?…` / `GET /ai/events/rebuild` / `POST /ai/events/fork` | 会话事件流回放、重建与分叉 |
+| `GET /ai/skills` | 技能列表 |
+| `POST /ai/skills` | 新建技能 |
+| `PUT/DELETE /ai/skills/{id}` | 编辑 / 删除技能 |
+| `POST /ai/skills/import` | 导入标准 zip 技能包 |
+| `GET /ai/skills/export` | 导出技能为标准 zip |
+| `GET /ai/skills/{id}/resource?path=` | 读取技能随包文件（越界路径 404） |
+| `POST /ai/skills/{id}/open`、`POST /ai/skills/open-root` | 在资源管理器里打开技能目录 / 技能根目录 |
+| `POST /ai/skills/reset` | 恢复内置技能 |
+| `GET /ai/open?path=` | 预览本地文件：图片按图片返回、文本按 `text/plain`、PDF 内嵌；可执行文件等直接 400 |
+| `GET /ai/watch/status`、`POST /ai/watch/start` | 视频陪伴模式状态与启动 |
 
 `POST /ai/chat` 的 body 可以多带一个 `attachments` 数组（文档 id），后端会把对应正文拼进这一轮提问；还可以带 `systemPrompt` 覆盖默认角色提示词（留空或超过 4000 字时用内置的）。
 
 ---
 
-## 十三、常见问题
+## 十五、常见问题
 
-- **页面能开但对话报错**：看头像右下角——红点 + 「离线 · 后端没启动」说明后端没起来，双击 `启动后端.bat` 拉起来；绿点还报错就是 Key 失效或模型接口有问题，看「清月后端」窗口里的报错
+- **页面能开但对话报错**：看头像右下角——红点 + 「离线 · 后端没启动」说明后端没起来，双击 `启动.bat` 拉起来；绿点还报错就是 Key 失效或模型接口有问题，看「清月后端」窗口里的报错
 - **8080 被占用**：停掉占用进程，或给后端加 `--server.port=8081`，同时把前端里 `API_BASE` 的 8080 改掉
 - **看板娘不显示**：确认 `frontend/live2d/models` 下有模型文件（`.model3.json` + 贴图）
 - **点看板娘没有反应**：模型要加载完才有点击动作；控制台报错时先刷新一次
@@ -403,25 +488,36 @@ ai.vision.model=qwen-vl-plus
 - **刷新后对话还在，想清掉**：点顶部加号「新建对话」或垃圾桶「清空当前对话」，两者都会同时清后端历史
 - **上传图片提示未配置视觉模型**：在页面右上角「API 设置」→「视觉模型」里填模型名（例如 `qwen-vl-plus`），保存后立即生效
 - **图片识别很慢或失败**：视觉模型接口超时或 Key 不对，看后端控制台的状态码；图片建议先压到 10MB 以内
+- **技能包导入显示「没有可导入的文件」**：确认 zip 里每个技能目录根下有 `SKILL.md`，且单个文件不超过 30MB；原包太大就先精简再导
+- **ComfyUI 提交 workflow 报 400**：多半是缺自定义节点或模型名对不上。先 `comfyui-skill server status` 确认在线，再 `deps check <workflow>` 看缺什么；`missing_node_type` 说明要装节点，LoRA 报错就核对 `models/loras` 里的相对路径（含子目录前缀）
+- **清月说「用不了命令行」**：旧对话历史会带偏她，刷新页面**新开对话**再试；若页面「角色提示词」里填过「没有命令行能力」之类的旧描述也删掉
+- **快捷键不生效**：输入法打字中（composing）时快捷键会被跳过，属正常防误触；冲突的录制会被面板拒绝
 
 ---
 
-## 十四、目录结构
+## 十六、目录结构
 
 ```
 qingyue-pet/
-├── 启动后端.bat                  一键启动：打包（需要时）+ 启动后端 + 打开页面
+├── 启动.bat                      一键启动（转发给 start.ps1）：找端口 + 打包（需要时）+ 启动后端 + 打开页面
+├── start.ps1                     启动逻辑本体：从 8080 起自动找空闲端口
 ├── backend/                      Spring Boot 后端
 │   └── src/main/java/
 │       ├── com/example/ai_pet_demo/
-│       │   ├── Controller/       对话流、定时任务、工作区、长期记忆、文档、图片识别接口
-│       │   ├── Service/          定时任务调度、工作区、长期记忆、会话摘要、做事经验、文档库读写、对话历史、视觉模型
+│       │   ├── Controller/       对话流、定时任务、工作区、长期记忆、文档、图片识别、技能库、文件预览、视频模式等接口
+│       │   ├── Service/          定时任务调度、工作区、长期记忆、会话摘要、做事经验、文档库读写、对话历史、视觉模型、技能库存储
 │       │   ├── util/             模型错误的统一文案
 │       │   └── AiPetDemoApplication
-│       └── tools/                清月能调用的工具：文件、时间天气、文档、定时任务、联网搜索
-└── frontend/                     前端页面
-    ├── index.html                主界面（工作对话 + 看板娘）
-    ├── my-library.html           我的库
-    ├── qingyue.jpg               头像
-    └── live2d/                   Live2D 运行时与模型
+│       └── tools/                清月能调用的工具：文件、命令行（runCommand）、技能（loadSkill / readSkillResource）、
+│                                 文件展示（openFile）、压缩包、时间天气、文档、定时任务、联网搜索
+├── frontend/                     前端页面
+│   ├── index.html                主界面（工作对话 + 看板娘 + 视频陪伴模式）
+│   ├── my-library.html           我的库
+│   ├── qingyue.jpg               头像
+│   └── live2d/                   Live2D 运行时与模型
+├── voice/                        本地语音 / 媒体桥接
+│   ├── asr_server.py             语音识别服务（9881）
+│   ├── mpv_bridge.py             视频陪伴模式桥接（8091）：mpv 控制、字幕与字体
+│   └── music_bridge.py           音乐播放桥接
+└── extension/                    浏览器扩展浮窗形态（?embed=pet）
 ```

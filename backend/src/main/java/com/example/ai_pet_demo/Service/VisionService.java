@@ -62,6 +62,21 @@ public class VisionService {
         return modelConfig.vision().model();
     }
 
+    /** 主模型名（主模型识图模式下生图/看图都靠它） */
+    public String chatModelName() {
+        return modelConfig.chat().model();
+    }
+
+    /** 当前识图方式：main = 主模型识图；vision = 视觉模型识图 */
+    public String visionMode() {
+        return modelConfig.visionMode();
+    }
+
+    /** 图片相关功能是否可用：主模型识图看主模型，视觉模型识图看视觉模型 */
+    public boolean ready() {
+        return modelConfig.mainVision() ? !modelConfig.chat().model().isBlank() : !modelConfig.vision().model().isBlank();
+    }
+
     /** 识别一张图片，返回给前端展示的一段文字描述 */
     public Map<String, Object> describe(MultipartFile file) throws Exception {
         if (file == null || file.isEmpty()) {
@@ -77,6 +92,9 @@ public class VisionService {
         String ext = extension(name);
         if (data == null || data.length == 0) {
             throw new IllegalArgumentException("图片是空的，换一张试试");
+        }
+        if (modelConfig.mainVision()) {
+            throw new IllegalArgumentException("当前是「主模型识图」模式：图片会直接随对话发给主模型，不需要调用视觉模型；如需文字描述请到「API 设置」切换成「视觉模型识图」");
         }
         if (!EXTENSIONS.contains(ext)) {
             throw new IllegalArgumentException("只支持图片格式：png / jpg / webp / gif / bmp");

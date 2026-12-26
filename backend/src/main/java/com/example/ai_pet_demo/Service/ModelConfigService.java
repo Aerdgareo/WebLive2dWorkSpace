@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,43 @@ import java.util.Map;
  */
 @Service
 public class ModelConfigService {
+
+    /**
+     * 辅助模型槽位：给短小杂活用，各自可配一套更便宜/更快的接口，留空则跟随主模型。
+     * TITLE / REVIEW 先预留给后续功能，不改现有逻辑。
+     */
+    public enum Role {
+        TAP("tap", "台词生成"),
+        SUMMARY("summary", "会话摘要"),
+        EXTRACT("extract", "记忆与经验抽取"),
+        TITLE("title", "标题生成"),
+        REVIEW("review", "安全审查");
+
+        private final String key;
+        private final String label;
+
+        Role(String key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+
+        public String key() {
+            return key;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public static Role fromKey(String value) {
+            for (Role role : values()) {
+                if (role.key.equalsIgnoreCase(value == null ? "" : value.trim())) {
+                    return role;
+                }
+            }
+            return null;
+        }
+    }
 
     /** 一个模型服务：接口地址 + 密钥 + 模型名 */
     public record Provider(String baseUrl, String apiKey, String model) {
@@ -77,6 +116,14 @@ public class ModelConfigService {
     /** 页面上保存过、但还没被清空的覆盖值 */
     private volatile Provider savedChat = new Provider("", "", "");
     private volatile Provider savedVision = new Provider("", "", "");
+    /** 辅助模型的配置默认值（application.properties 里的 ai.auxiliary.<role>.*）与页面覆盖值 */
+    private final Map<Role, Provider> defaultAux = new EnumMap<>(Role.class);
+    private final Map<Role, Provider> savedAux = new EnumMap<>(Role.class);
+    /** 识图方式：vision = 先用视觉模型转文字（默认）；main = 主模型直接看图，不再调用视觉模型 */
+    private static final String VISION_MODE_VISION = "vision";
+    private static final String VISION_MODE_MAIN = "main";
+    private final String defaultVisionMode;
+    private volatile String savedVisionMode = "";
 
     public ModelConfigService(@Value("${spring.ai.openai.api-key:}") String apiKey,
                               @Value("${spring.ai.openai.base-url:https://api.deepseek.com}") String baseUrl,
@@ -84,11 +131,21 @@ public class ModelConfigService {
                               @Value("${ai.vision.base-url:}") String visionBaseUrl,
                               @Value("${ai.vision.api-key:}") String visionApiKey,
                               @Value("${ai.vision.model:}") String visionModel,
+                              @Value("${ai.vision.mode:vision}") String visionMode,
                               @Value("${ai.config.file:}") String storeFileConfig,
-                              HttpClient http) {
+                              HttpClient http,
+                              Environment env) {
         this.defaultChat = new Provider(clean(baseUrl), trim(apiKey), trim(model));
         this.defaultVision = new Provider(clean(visionBaseUrl), trim(visionApiKey), trim(visionModel));
+        this.defaultVisionMode = normalizeVisionMode(visionMode);
         this.http = http;
+        for (Role role : Role.values()) {
+            String prefix = "ai.auxiliary." + role.key() + ".";
+            defaultAux.put(role, new Provider(clean(env.getProperty(prefix + "base-url", "")),
+                    trim(env.getProperty(prefix + "api-key", "")),
+                    trim(env.getProperty(prefix + "model", ""))));
+            savedAux.put(role, new Provider("", "", ""));
+        }
 
         String path = storeFileConfig == null || storeFileConfig.isBlank()
                 ? Path.of(System.getProperty("user.home"), ".qingyue", "api-config.json").toString()
@@ -120,6 +177,49 @@ public class ModelConfigService {
                 firstNonBlank(saved.model(), defaultVision.model()));
     }
 
+    /** 按角色取模型：辅助槽位没单独配的地址/密钥/模型名逐级继承主模型 */
+    public Provider forRole(Role role) {
+        if (role == null) {
+            return chat();
+        }
+        Provider c = chat();
+        Provider saved = savedAux.getOrDefault(role, new Provider("", "", ""));
+        Provider def = defaultAux.getOrDefault(role, new Provider("", "", ""));
+        return new Provider(
+                firstNonBlank(saved.baseUrl(), def.baseUrl(), c.baseUrl()),
+                firstNonBlank(saved.apiKey(), def.apiKey(), c.apiKey()),
+                firstNonBlank(saved.model(), def.model(), c.model()));
+    }
+
+    /** 给页面看的辅助槽位配置 + 默认值（默认值跟随主模型默认配置） */
+    public Map<String, Object> auxiliarySnapshot() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (Role role : Role.values()) {
+            Provider def = defaultAux.getOrDefault(role, new Provider("", "", ""));
+            Provider resolvedDefault = new Provider(
+                    firstNonBlank(def.baseUrl(), defaultChat.baseUrl()),
+                    firstNonBlank(def.apiKey(), defaultChat.apiKey()),
+                    firstNonBlank(def.model(), defaultChat.model()));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("label", role.label());
+            entry.put("config", forRole(role).toMap());
+            entry.put("default", resolvedDefault.toMap());
+            result.put(role.key(), entry);
+        }
+        return result;
+    }
+
+    /** 当前识图方式：main = 主模型直接看图，vision = 视觉模型先转成文字 */
+    public String visionMode() {
+        String mode = normalizeVisionMode(savedVisionMode);
+        return mode.isBlank() ? defaultVisionMode : mode;
+    }
+
+    /** 主模型识图模式：图片直接随对话发给主模型，不再调用视觉模型描述 */
+    public boolean mainVision() {
+        return VISION_MODE_MAIN.equals(visionMode());
+    }
+
     /** 给页面看的当前配置 + 默认值 */
     public Map<String, Object> snapshot() {
         Map<String, Object> defaults = new LinkedHashMap<>();
@@ -132,6 +232,9 @@ public class ModelConfigService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("chat", chat().toMap());
         result.put("vision", vision().toMap());
+        result.put("visionMode", visionMode());
+        result.put("defaultVisionMode", defaultVisionMode);
+        result.put("auxiliary", auxiliarySnapshot());
         result.put("defaults", defaults);
         result.put("file", storeFile.toString());
         return result;
@@ -142,14 +245,47 @@ public class ModelConfigService {
         if (body == null || body.isEmpty()) {
             throw new IllegalArgumentException("配置内容不能为空");
         }
-        Provider chatOverride = readProvider(body.get("chat"));
-        Provider visionOverride = readProvider(body.get("vision"));
-        validate(chatOverride, "主模型");
-        validate(visionOverride, "视觉模型");
-        this.savedChat = chatOverride;
-        this.savedVision = visionOverride;
+        if (body.containsKey("chat")) {
+            Provider chatOverride = readProvider(body.get("chat"));
+            validate(chatOverride, "主模型");
+            this.savedChat = chatOverride;
+        }
+        if (body.containsKey("vision")) {
+            Provider visionOverride = readProvider(body.get("vision"));
+            validate(visionOverride, "视觉模型");
+            this.savedVision = visionOverride;
+        }
+        if (body.containsKey("visionMode")) {
+            String raw = trim(text(body.get("visionMode")));
+            if (!raw.isEmpty() && !VISION_MODE_MAIN.equals(raw) && !VISION_MODE_VISION.equals(raw)) {
+                throw new IllegalArgumentException("识图方式只能是 main（主模型识图）或 vision（视觉模型识图）");
+            }
+            this.savedVisionMode = raw;
+        }
+        if (body.containsKey("auxiliary") && body.get("auxiliary") instanceof Map<?, ?> aux) {
+            for (Map.Entry<?, ?> entry : aux.entrySet()) {
+                Role role = Role.fromKey(String.valueOf(entry.getKey()));
+                if (role == null) {
+                    continue;
+                }
+                Provider override = readProvider(entry.getValue());
+                validate(override, "辅助模型（" + role.label() + "）");
+                savedAux.put(role, override);
+            }
+        }
         save();
         return snapshot();
+    }
+
+    private static String normalizeVisionMode(String value) {
+        String mode = value == null ? "" : value.trim().toLowerCase();
+        if (VISION_MODE_MAIN.equals(mode)) {
+            return VISION_MODE_MAIN;
+        }
+        if (VISION_MODE_VISION.equals(mode)) {
+            return VISION_MODE_VISION;
+        }
+        return "";
     }
 
     // ==================== 内部实现 ====================
@@ -333,6 +469,16 @@ public class ModelConfigService {
             JsonNode root = mapper.readTree(Files.readString(storeFile));
             this.savedChat = nodeProvider(root.path("chat"));
             this.savedVision = nodeProvider(root.path("vision"));
+            this.savedVisionMode = normalizeVisionMode(root.path("visionMode").asText(""));
+            JsonNode aux = root.path("auxiliary");
+            if (aux.isObject()) {
+                aux.fields().forEachRemaining(entry -> {
+                    Role role = Role.fromKey(entry.getKey());
+                    if (role != null) {
+                        savedAux.put(role, nodeProvider(entry.getValue()));
+                    }
+                });
+            }
         } catch (Exception e) {
             log.warn("模型接口配置读取失败，改用默认值：{}", e.getMessage());
         }
@@ -352,6 +498,12 @@ public class ModelConfigService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("chat", savedChat.toMap());
         data.put("vision", savedVision.toMap());
+        data.put("visionMode", savedVisionMode);
+        Map<String, Object> aux = new LinkedHashMap<>();
+        for (Role role : Role.values()) {
+            aux.put(role.key(), savedAux.getOrDefault(role, new Provider("", "", "")).toMap());
+        }
+        data.put("auxiliary", aux);
         try {
             Path parent = storeFile.getParent();
             if (parent != null) {

@@ -64,8 +64,7 @@ public class ExperienceService {
             """;
 
     private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    private final HttpClient http;
-    private final ModelConfigService modelConfig;
+    private final AuxModelService aux;
     private final int maxTokens;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
@@ -78,13 +77,11 @@ public class ExperienceService {
     private final LinkedList<Experience> items = new LinkedList<>();
     private final Path storeFile;
 
-    public ExperienceService(ModelConfigService modelConfig,
+    public ExperienceService(AuxModelService aux,
                              @Value("${ai.max-tokens:8192}") int maxTokens,
-                             @Value("${ai.experience.file:}") String storeFileConfig,
-                             HttpClient http) {
-        this.modelConfig = modelConfig;
+                             @Value("${ai.experience.file:}") String storeFileConfig) {
+        this.aux = aux;
         this.maxTokens = maxTokens;
-        this.http = http;
         String path = storeFileConfig == null || storeFileConfig.isBlank()
                 ? Path.of(System.getProperty("user.home"), ".qingyue", "experiences.json").toString()
                 : storeFileConfig;
@@ -187,40 +184,13 @@ public class ExperienceService {
     // ==================== 内部实现 ====================
 
     private List<Experience> askModel(String question, String answer) throws Exception {
-        ModelConfigService.Provider provider = modelConfig.chat();
         String dialog = "用户：\n" + cut(question, 1500) + "\n\n清月的处理：\n" + cut(answer, 2500);
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
-        payload.put("model", provider.model());
-        payload.put("stream", false);
-        payload.put("max_tokens", Math.min(maxTokens, 800));
-        List<Map<String, Object>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", LEARN_PROMPT));
         String existing = existingText();
-        if (!existing.isBlank()) {
-            messages.add(Map.of("role", "user", "content",
-                    "已经记下的经验（不要重复）：\n" + existing + "\n\n这一轮对话：\n" + dialog));
-        } else {
-            messages.add(Map.of("role", "user", "content", "这一轮对话：\n" + dialog));
-        }
-        payload.put("messages", messages);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(provider.endpoint()))
-                .timeout(Duration.ofMinutes(2))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .header("Authorization", "Bearer " + provider.apiKey())
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        mapper.writeValueAsString(payload), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response = http.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("模型服务返回 " + response.statusCode());
-        }
-        String content = mapper.readTree(response.body())
-                .path("choices").path(0).path("message").path("content").asText("")
+        String user = existing.isBlank()
+                ? "这一轮对话：\n" + dialog
+                : "已经记下的经验（不要重复）：\n" + existing + "\n\n这一轮对话：\n" + dialog;
+        String content = aux.complete(ModelConfigService.Role.EXTRACT, LEARN_PROMPT, user,
+                Math.min(maxTokens, 800), "", Duration.ofMinutes(2))
                 .replace("```json", "").replace("```", "").trim();
 
         List<Experience> result = new ArrayList<>();

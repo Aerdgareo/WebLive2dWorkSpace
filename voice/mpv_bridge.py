@@ -6,10 +6,12 @@
 
 import base64
 import ctypes
+from collections import deque
 import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -25,6 +27,8 @@ STATE_DIR = os.path.join(tempfile.gettempdir(), 'qingyue-mpv')
 FRAME_PATH = os.path.join(STATE_DIR, 'frame.jpg')
 STATUS_PATH = os.path.join(STATE_DIR, 'status.json')
 CMD_PATH = os.path.join(STATE_DIR, 'cmd.txt')
+# 网页里拖进来的文件：浏览器拿不到本机路径，先由桥接流式落到临时目录再交给播放器
+DROP_DIR = os.path.join(STATE_DIR, 'drop')
 LUA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qingyue_mpv.lua')
 
 # 网页里 <video> 直接播本地文件用；扩展名认不出来的一律按二进制流发
@@ -49,6 +53,11 @@ VIDEO_TYPES = {
 
 # 外挂字幕：/subtitle 转成 WebVTT（旧链路），/subtitles 直接返回样式表 + 台词给页面自己画
 SUB_TYPES = ('.vtt', '.srt', '.ass', '.ssa')
+
+# 字幕字体：网页用 FontFace 加载本机字体文件（ASS 里指定的字体没装也能按原样画）
+FONT_TYPES = ('.ttf', '.otf', '.woff', '.woff2')
+FONT_MEDIA_TYPES = {'.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2'}
+FONT_SUBDIRS = ('fonts', 'sub', 'subtitles')
 
 
 def find_mpv():
@@ -199,6 +208,32 @@ def _remove(path):
 def clear_state():
     for p in (FRAME_PATH, STATUS_PATH, CMD_PATH):
         _remove(p)
+
+
+def clean_drop(keep_dir=''):
+    """清理拖入文件的临时副本；keep_dir 是当前正在用的那一次的目录，保留。"""
+    try:
+        names = os.listdir(DROP_DIR)
+    except OSError:
+        return
+    keep = os.path.normcase(os.path.abspath(keep_dir)) if keep_dir else ''
+    for name in names:
+        folder = os.path.join(DROP_DIR, name)
+        if keep and os.path.normcase(os.path.abspath(folder)) == keep:
+            continue
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+        else:
+            _remove(folder)
+
+
+def in_drop_dir(path):
+    try:
+        target = os.path.normcase(os.path.abspath(path))
+        base = os.path.normcase(os.path.abspath(DROP_DIR))
+        return target == base or target.startswith(base + os.sep)
+    except (OSError, ValueError):
+        return False
 
 
 def _read_text(path):
@@ -477,9 +512,56 @@ def list_subtitles(video):
                     related.append(entry.path)
     except OSError:
         return []
+    old = set(os.path.normcase(p) for p in exact + related)
     exact.sort()
     related.sort()
+    # 拖入的临时副本目录：里面的字幕都是用户跟视频一起拖进来的，名字不同也算相关
+    if in_drop_dir(folder):
+        try:
+            with os.scandir(folder) as it:
+                for entry in it:
+                    if not entry.is_file():
+                        continue
+                    if os.path.splitext(entry.name)[1].lower() not in SUB_TYPES:
+                        continue
+                    if os.path.normcase(entry.path) not in old:
+                        related.append(entry.path)
+        except OSError:
+            pass
     return exact + related
+
+
+def list_fonts(video):
+    """视频附近可加载的字幕字体：先看 fonts / sub / subtitles 子目录（随视频附带，自动加载），
+    再看视频同目录；返回 [{path, name, rel, auto}]。"""
+    if not video:
+        return []
+    folder = os.path.dirname(video) or '.'
+    if not os.path.isdir(folder):
+        return []
+    out, seen = [], set()
+
+    def scan(target, rel_prefix, auto):
+        try:
+            with os.scandir(target) as it:
+                names = sorted((e.name for e in it if e.is_file()
+                                and os.path.splitext(e.name)[1].lower() in FONT_TYPES), key=str.lower)
+        except OSError:
+            return
+        for name in names:
+            full = os.path.join(target, name)
+            key = os.path.normcase(os.path.abspath(full))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({'path': full, 'name': name, 'rel': rel_prefix + name, 'auto': auto})
+
+    for sub in FONT_SUBDIRS:
+        target = os.path.join(folder, sub)
+        if os.path.isdir(target):
+            scan(target, sub + '/', True)
+    scan(folder, '', False)
+    return out
 
 
 def build_subtitle_payload(target):
@@ -539,16 +621,110 @@ def append_cmd(line):
         f.write(line + '\n')
 
 
+def clean_path(raw):
+    """去掉资源管理器「复制文件地址」带的一层首尾引号（英文/全角/弯引号）与多余空白。"""
+    text = str(raw or '').strip()
+    lines = [s.strip() for s in text.splitlines() if s.strip()]
+    if len(lines) > 1:
+        text = lines[0]
+    for _ in range(4):
+        before = text
+        text = text.strip()
+        if len(text) >= 2:
+            a, b = text[0], text[-1]
+            if (a, b) in (('"', '"'), ('＂', '＂'), ('“', '”')):
+                text = text[1:-1].strip()
+        if text == before:
+            break
+    return text
+
+
+# 找原文件时跳过的目录：系统/缓存/依赖，免得白扫
+LOCATE_SKIP_DIRS = {
+    '$recycle.bin', 'system volume information', 'node_modules', '.git', '.svn',
+    'windows', 'program files', 'program files (x86)', 'programdata', 'perflogs',
+    'msocache', 'recovery', 'config.msi', 'appdata', 'application data',
+}
+
+
+def locate_original_file(name, size=0, mtime_ms=0, dirs=None, budget=2.5):
+    """拖入文件时浏览器不告诉网页真实路径，按 文件名 + 大小 + 修改时间 到最近浏览过的目录、
+    用户常用目录（桌面/下载/视频/音乐/文档）里找回原文件地址。
+    找到就播原文件（原目录里的字幕、续播记录都对得上），找不到返回空串。"""
+    want = os.path.basename(str(name or '').replace('\\', '/')).strip().lower()
+    if not want:
+        return ''
+    try:
+        want_size = int(size)
+    except (TypeError, ValueError):
+        want_size = -1
+    try:
+        want_ms = float(mtime_ms)
+    except (TypeError, ValueError):
+        want_ms = 0.0
+    want_mtime = want_ms / 1000.0 if want_ms > 0 else 0.0
+
+    roots = []
+    for item in (dirs or []):
+        path = clean_path(item)
+        if path and os.path.isdir(path):
+            roots.append(os.path.abspath(path))
+    if os.name == 'nt':
+        home = os.path.expanduser('~')
+        for sub in ('Desktop', 'Downloads', 'Videos', 'Music', 'Documents'):
+            path = os.path.join(home, sub)
+            if os.path.isdir(path):
+                roots.append(os.path.abspath(path))
+    ordered, seen = [], set()
+    for root in roots:
+        key = os.path.normcase(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        ordered.append(root)
+
+    deadline = time.time() + max(0.3, min(8.0, float(budget)))
+    for root in ordered:
+        if time.time() > deadline:
+            break
+        # 一层层往下找（先浅后深）：平铺的下载/视频目录能马上命中
+        queue = deque([root])
+        while queue and time.time() <= deadline:
+            folder = queue.popleft()
+            try:
+                with os.scandir(folder) as it:
+                    for entry in it:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                low = entry.name.lower()
+                                if low in LOCATE_SKIP_DIRS or low.startswith('.'):
+                                    continue
+                                queue.append(entry.path)
+                            elif entry.name.lower() == want:
+                                st = entry.stat(follow_symlinks=False)
+                                if want_size > 0 and st.st_size != want_size:
+                                    continue
+                                if want_mtime and abs(st.st_mtime - want_mtime) > 2.5:
+                                    continue
+                                return entry.path
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    return ''
+
+
 def open_media(path, start=0.0):
     """启动（或重启）mpv 播放 path（可选从 start 秒开始）。返回 (ok, payload)。"""
     global _mpv_proc
-    path = (path or '').strip()
+    path = clean_path(path)
     if not path:
         return False, {'ok': False, 'error': '缺少 path 参数'}
 
     is_url = path.lower().startswith('http://') or path.lower().startswith('https://')
-    if not is_url and not os.path.isfile(path):
-        return False, {'ok': False, 'error': '文件不存在: ' + path}
+    # 文件不存在也照样把 mpv 打开（比如文件刚被移走、或者 mpv 自己能处理的特殊路径），
+    # 只把「存在与否」带回给页面做提示
+    exists = is_url or os.path.isfile(path)
 
     mpv = find_mpv()
     if mpv is None:
@@ -556,6 +732,8 @@ def open_media(path, start=0.0):
 
     stop_mpv()
     clear_state()
+    # 换了新片子：之前拖入的临时副本（mpv 已经停掉、不再占用）可以删了；留着这次要播的那份
+    clean_drop(os.path.dirname(path) if in_drop_dir(path) else '')
 
     args = [
         '--no-fs',
@@ -595,7 +773,10 @@ def open_media(path, start=0.0):
         name = name.rsplit('/', 1)[-1] or path
     else:
         name = os.path.basename(path)
-    return True, {'ok': True, 'file': name, 'mpv': mpv}
+    payload = {'ok': True, 'file': name, 'mpv': mpv, 'exists': exists}
+    if not exists:
+        payload['missing'] = True
+    return True, payload
 
 
 def read_status():
@@ -619,6 +800,59 @@ def read_status():
     return payload
 
 
+# ---------- 磁盘列表：浏览模块切到其它盘 ----------
+def _drive_kind(root):
+    """盘符类型：removable / fixed / network / cdrom / ram（给前端挑图标）。"""
+    try:
+        code = ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(root))
+    except Exception:
+        return 'fixed'
+    return {2: 'removable', 3: 'fixed', 4: 'network', 5: 'cdrom', 6: 'ram'}.get(code, 'fixed')
+
+
+def _drive_label(root):
+    """卷标，比如「系统」「数据」；取不到就留空。"""
+    try:
+        buf = ctypes.create_unicode_buffer(261)
+        ok = ctypes.windll.kernel32.GetVolumeInformationW(
+            ctypes.c_wchar_p(root), buf, 261, None, None, None, None, 0)
+        if ok:
+            return buf.value.strip()
+    except Exception:
+        pass
+    return ''
+
+
+def list_drives():
+    """列出本机磁盘（Windows 返回盘符、卷标、类型；其它系统退回根目录）。"""
+    if os.name != 'nt':
+        return [{'path': '/', 'name': '/', 'label': '', 'kind': 'fixed'}]
+    roots = []
+    try:
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        for i in range(26):
+            if mask & (1 << i):
+                roots.append(chr(65 + i) + ':\\')
+    except Exception:
+        roots = []
+    if not roots:
+        for letter in 'CDEFGHIJKLMNOPQRSTUVWXYZ':
+            root = letter + ':\\'
+            if os.path.isdir(root):
+                roots.append(root)
+    # 系统盘排最前，其余按盘符顺序
+    roots.sort(key=lambda r: (0 if r.upper().startswith('C:') else 1, r))
+    drives = []
+    for root in roots:
+        drives.append({
+            'path': root,
+            'name': root.rstrip('\\'),
+            'label': _drive_label(root),
+            'kind': _drive_kind(root),
+        })
+    return drives
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'QingyueMpv/1.0'
     protocol_version = 'HTTP/1.1'
@@ -628,14 +862,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', '*')
 
-    def _send_bytes(self, body, content_type, code=200, no_store=True):
+    def _send_bytes(self, body, content_type, code=200, no_store=True, cache=None):
         self.send_response(code)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
-        if no_store:
+        if cache:
+            self.send_header('Cache-Control', cache)
+        elif no_store:
             self.send_header('Cache-Control', 'no-store')
         self._cors()
         self.end_headers()
@@ -647,6 +883,55 @@ class Handler(BaseHTTPRequestHandler):
     def _send_json(self, payload, code=200):
         body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
         self._send_bytes(body, 'application/json; charset=utf-8', code)
+
+    def _send_upload(self, name, folder=''):
+        """接收网页拖进来的文件：按 Content-Length 流式写进临时目录，保留原文件名/扩展名。
+        浏览器出于安全拿不到拖入文件的真实路径，只能这样交给本机播放器。
+        folder 是前端一次拖拽共用的批次号：同一次拖入的视频和字幕会落在同一个目录里。"""
+        raw = os.path.basename((name or '').replace('\\', '/')).strip()
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', raw).strip('. ') or 'dropped.bin'
+        try:
+            total = int(self.headers.get('Content-Length') or '0')
+        except ValueError:
+            total = 0
+        if total <= 0:
+            self._send_json({'ok': False, 'error': '没有收到文件内容'}, 400)
+            return
+        token = re.sub(r'[^A-Za-z0-9_-]', '', str(folder or ''))[:40]
+        try:
+            os.makedirs(DROP_DIR, exist_ok=True)
+            if token:
+                batch = os.path.join(DROP_DIR, 'b-' + token)
+            else:
+                batch = os.path.join(DROP_DIR, time.strftime('%Y%m%d-%H%M%S-') + str(int(time.time() * 1000) % 1000).zfill(3))
+            os.makedirs(batch, exist_ok=True)
+        except OSError as exc:
+            self._send_json({'ok': False, 'error': '建临时目录失败: %s' % exc}, 500)
+            return
+        target = os.path.join(batch, safe)
+        remaining = total
+        try:
+            with open(target, 'wb') as f:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    remaining -= len(chunk)
+        except OSError as exc:
+            self._send_json({'ok': False, 'error': '写临时文件失败: %s' % exc}, 500)
+            return
+        if remaining > 0:
+            _remove(target)
+            try:
+                os.rmdir(batch)
+            except OSError:
+                pass
+            self._send_json({'ok': False, 'error': '文件传输中断'}, 400)
+            return
+        # 上一次拖入的临时副本可以清掉，只留这次这份（同批次里的其它文件保留）
+        clean_drop(batch)
+        self._send_json({'ok': True, 'path': target, 'name': safe, 'size': total})
 
     def _send_events(self):
         """状态推送（SSE）：mpv 的时间/暂停一变就推给页面，不用再 400ms 轮询。"""
@@ -689,12 +974,31 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def _send_browse(self, path, kind='video'):
-        """列目录：给网页的「浏览 / 选字幕」用，返回子目录和文件（按名称排序）。"""
-        target = (path or '').strip() or os.path.expanduser('~')
+        """列目录：给网页的「浏览 / 选字幕」用，返回子目录和文件（按名称排序）。
+
+        空路径在 Windows 上返回「此电脑」：列出本机所有磁盘，前端顶部有磁盘切换条，
+        可以随时切到 D 盘、移动硬盘等其它盘，不再只能从 C 盘一层层翻。
+        """
+        raw = clean_path(path)
+        if raw in ('', '::drives') and os.name == 'nt':
+            self._send_json({
+                'ok': True,
+                'dir': '',
+                'root': True,
+                'parent': '',
+                'dirs': [],
+                'files': [],
+                'drives': list_drives(),
+            })
+            return
+        target = raw or os.path.expanduser('~')
+        # 只填了盘符（D:）也当成盘根 D:\
+        if re.fullmatch(r'[A-Za-z]:', target):
+            target = target + '\\'
         if not os.path.isdir(target):
             self._send_json({'ok': False, 'error': '目录不存在: ' + target}, 404)
             return
-        wanted = SUB_TYPES if kind == 'sub' else VIDEO_TYPES
+        wanted = SUB_TYPES if kind == 'sub' else (FONT_TYPES if kind == 'font' else VIDEO_TYPES)
         full = os.path.abspath(target)
         dirs, files = [], []
         try:
@@ -714,14 +1018,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         dirs.sort(key=str.lower)
         files.sort(key=str.lower)
-        parent = os.path.dirname(full)
-        self._send_json({
+        is_root = os.path.dirname(full) == full
+        parent = '' if is_root else os.path.dirname(full)
+        data = {
             'ok': True,
             'dir': full,
-            'parent': parent if parent and parent != full else '',
+            'root': is_root,
+            'parent': parent,
             'dirs': dirs,
             'files': files,
-        })
+        }
+        if os.name == 'nt':
+            data['drives'] = list_drives()
+        self._send_json(data)
 
     def _send_capture(self, mode, title):
         """截屏给网页：browser=当前这一屏；desktop=先把浏览器最小化再截。"""
@@ -732,7 +1041,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send_bytes(data, 'image/jpeg')
 
     def _find_subtitle(self, video):
-        """同名的 .vtt / .srt / .ass 先找，找不到再找同前缀带语言后缀的。"""
+        """同名的 .vtt / .srt / .ass 先找，找不到再找同前缀带语言后缀的；
+        拖入的临时副本目录里字幕多半改过名，随便哪一条字幕都算（都是跟视频一起拖进来的）。"""
         if not video:
             return ''
         base = os.path.splitext(video)[0]
@@ -742,15 +1052,41 @@ class Handler(BaseHTTPRequestHandler):
                     return cand
         folder = os.path.dirname(video)
         stem = os.path.splitext(os.path.basename(video))[0].lower()
+        others = []
         try:
             with os.scandir(folder) as it:
                 for entry in it:
                     name, ext = os.path.splitext(entry.name)
-                    if ext.lower() in SUB_TYPES and name.lower().startswith(stem):
-                        return entry.path
+                    if ext.lower() in SUB_TYPES:
+                        if name.lower().startswith(stem):
+                            return entry.path
+                        others.append(entry.path)
         except OSError:
             pass
+        if others and in_drop_dir(folder):
+            others.sort(key=str.lower)
+            return others[0]
         return ''
+
+    def _send_fonts(self, video):
+        """列视频附近的字幕字体：fonts / sub / subtitles 子目录（auto=True，随视频自动加载）+ 同目录。"""
+        folder = os.path.dirname(video) if video else ''
+        self._send_json({'ok': True, 'dir': folder, 'fonts': list_fonts(video)})
+
+    def _send_font(self, path):
+        """把字体文件发给网页（FontFace 加载用）：只放行常见字体格式，允许缓存。"""
+        target = clean_path(path)
+        ext = os.path.splitext(target)[1].lower()
+        if not target or ext not in FONT_MEDIA_TYPES or not os.path.isfile(target):
+            self._send_json({'ok': False, 'error': '字体文件不存在: ' + (target or '')}, 404)
+            return
+        try:
+            with open(target, 'rb') as f:
+                body = f.read()
+        except OSError as exc:
+            self._send_json({'ok': False, 'error': '读不了字体: %s' % exc}, 500)
+            return
+        self._send_bytes(body, FONT_MEDIA_TYPES[ext], cache='public, max-age=86400')
 
     def _send_subtitles(self, video, sub):
         """字幕连同样式一起发：页面按字幕文件里定义的字体/颜色/描边/位置自己画。"""
@@ -980,13 +1316,23 @@ class Handler(BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
 
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path.rstrip('/') or '/'
+        query = urllib.parse.parse_qs(parsed.query)
+        if route == '/upload':
+            self._send_upload((query.get('name') or [''])[0], (query.get('folder') or [''])[0])
+            return
+        self.close_connection = True
+        self._send_json({'ok': False, 'error': '未知接口: ' + route}, 404)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip('/') or '/'
         query = urllib.parse.parse_qs(parsed.query)
 
         if route == '/open':
-            path = (query.get('path') or [''])[0]
+            path = clean_path((query.get('path') or [''])[0])
             try:
                 start = float((query.get('start') or ['0'])[0] or 0)
             except ValueError:
@@ -997,6 +1343,28 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == '/status':
             self._send_json(read_status())
+            return
+
+        if route == '/locate':
+            raw_dirs = (query.get('dirs') or [''])[0]
+            try:
+                dirs = json.loads(raw_dirs) if raw_dirs else []
+            except ValueError:
+                dirs = []
+            if not isinstance(dirs, list):
+                dirs = []
+            found = locate_original_file(
+                (query.get('name') or [''])[0],
+                (query.get('size') or ['0'])[0],
+                (query.get('mtime') or ['0'])[0],
+                dirs[:12],
+            )
+            self._send_json({'ok': True, 'found': bool(found), 'path': found})
+            return
+
+        if route == '/stat':
+            path = clean_path((query.get('path') or [''])[0])
+            self._send_json({'ok': True, 'path': path, 'exists': bool(path) and os.path.isfile(path)})
             return
 
         if route == '/events':
@@ -1014,7 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == '/transcode':
-            self._send_transcode((query.get('path') or [''])[0])
+            self._send_transcode(clean_path((query.get('path') or [''])[0]))
             return
 
         if route == '/stream':
@@ -1022,7 +1390,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == '/media':
-            path = (query.get('path') or [''])[0]
+            path = clean_path((query.get('path') or [''])[0])
             if path.lower().startswith('http://') or path.lower().startswith('https://'):
                 self._send_remote_media(path)
             else:
@@ -1039,20 +1407,28 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == '/subtitle':
-            self._send_subtitle((query.get('path') or [''])[0], (query.get('file') or [''])[0])
+            self._send_subtitle(clean_path((query.get('path') or [''])[0]), (query.get('file') or [''])[0])
             return
 
         if route == '/subtitles':
-            self._send_subtitles((query.get('path') or [''])[0], (query.get('file') or [''])[0])
+            self._send_subtitles(clean_path((query.get('path') or [''])[0]), (query.get('file') or [''])[0])
             return
 
         if route == '/subtitles/list':
-            video_path = (query.get('path') or [''])[0]
+            video_path = clean_path((query.get('path') or [''])[0])
             files = list_subtitles(video_path)
             self._send_json({
                 'ok': True,
                 'files': [{'file': p, 'name': os.path.basename(p)} for p in files],
             })
+            return
+
+        if route == '/fonts':
+            self._send_fonts(clean_path((query.get('path') or [''])[0]))
+            return
+
+        if route == '/font':
+            self._send_font(clean_path((query.get('path') or [''])[0]))
             return
 
         if route == '/cmd':
@@ -1092,6 +1468,9 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             time.sleep(0.15)
             stop_mpv()
+            # 只有「明确关掉视频」才带走拖入临时副本；切模式时的 /close 可能马上还要接着播这份文件
+            if (query.get('clean') or [''])[0] not in ('', '0', 'false'):
+                clean_drop()
             self._send_json({'ok': True})
             return
 
