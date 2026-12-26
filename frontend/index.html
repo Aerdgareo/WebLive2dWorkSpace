@@ -1641,6 +1641,20 @@
             border-color: var(--t-tint-232-104-131-s20167105035);
         }
 
+        /* 合成语气角标：这句话实际用的情绪（来自后端 X-Emotion），显示 8 秒自动收起 */
+        .bubble-font-tools .bubble-emo-chip {
+            max-width: 72px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 1px 8px;
+            font-size: 11px;
+            color: var(--accent);
+            background: var(--t-tint-232-104-131-s20167105009, rgba(232, 104, 131, 0.12));
+            border: 1px solid var(--t-tint-232-104-131-s20167105018);
+            border-radius: 999px;
+        }
+
         .corner-action {
             display: flex;
             align-items: center;
@@ -6076,6 +6090,10 @@
                 <input type="checkbox" id="thinkToggle" checked>
                 <span>思考过程</span>
             </label>
+            <label class="switch" id="workVoiceSwitch" title="工作对话的回复也朗读出来（默认关；视频/音乐播放时朗读自动暂停）">
+                <input type="checkbox" id="workVoiceToggle">
+                <span>语音朗读</span>
+            </label>
         </div>
 
         <div class="app-body">
@@ -7085,6 +7103,13 @@
     const TAP_LINES_MAX_PROMPTS = 12;
     /** 模型不可用时的兜底句子（原来 waifu-tips.json 里的点击台词） */
     const TAP_SAY_FALLBACK = ["干嘛戳我呀", "再戳我就要生气了哦", "别一直戳啦~", "嘿嘿，痒痒的"];
+    /** 戳她时兜底句对应的合成情绪（名字要跟情绪素材目录里的子文件夹对上） */
+    const TAP_EMOTIONS = {
+        "干嘛戳我呀": "委屈",
+        "再戳我就要生气了哦": "生气",
+        "别一直戳啦~": "生气",
+        "嘿嘿，痒痒的": "开心"
+    };
     /** 兜底句子的各语言朗读版：合成语言不是中文时念这一份，气泡里仍显示上面的中文 */
     const TAP_SAY_FALLBACK_SAY = {
         "干嘛戳我呀": { ja: "なんでつつくの？", en: "Hey, why are you poking me?", ko: "왜 자꾸 찌르는 거야?", yue: "做咩篤我呀？" },
@@ -7367,6 +7392,8 @@
         thinking: true,
         /** 看板娘回复后要不要读出来（输入框旁的麦克风不受这个开关影响） */
         speak: true,
+        /** 工作对话要不要也朗读出来（默认关，顶栏「语音朗读」开关） */
+        workVoice: false,
         /**
          * 每个模式下的多条对话：{ id, title, createdAt, messages }
          * 左侧列表切的就是这里；conversations[mode] 里始终至少有一条
@@ -7415,6 +7442,7 @@
             if (typeof saved.stream === 'boolean') state.stream = saved.stream;
             if (typeof saved.thinking === 'boolean') state.thinking = saved.thinking;
             if (typeof saved.speak === 'boolean') state.speak = saved.speak;
+            if (typeof saved.workVoice === 'boolean') state.workVoice = saved.workVoice;
         } catch (e) {
             // 配置损坏时用默认值
         }
@@ -7422,6 +7450,8 @@
         thinkToggle.checked = state.thinking;
         menuStream.checked = state.stream;
         menuSpeak.checked = state.speak;
+        const workVoiceToggle = document.getElementById('workVoiceToggle');
+        if (workVoiceToggle) workVoiceToggle.checked = state.workVoice;
     }
 
     function syncToggles() {
@@ -7429,6 +7459,8 @@
         thinkToggle.checked = state.thinking;
         menuStream.checked = state.stream;
         menuSpeak.checked = state.speak;
+        const workVoiceToggle = document.getElementById('workVoiceToggle');
+        if (workVoiceToggle) workVoiceToggle.checked = state.workVoice;
     }
 
     function saveSettings() {
@@ -7436,7 +7468,8 @@
             mode: state.mode,
             stream: state.stream,
             thinking: state.thinking,
-            speak: state.speak
+            speak: state.speak,
+            workVoice: state.workVoice
         }));
     }
 
@@ -13968,9 +14001,11 @@
         if (viewing) {
             scrollToBottom(false);
             if (msg.mode === 'pet' && petHistory.classList.contains('show')) renderHistory();
-            if (msg.role === 'ai' && msg.mode === 'pet' && !msg.error && msg.text) {
-                // 带着这条回复的情绪去合成，后端照着它挑参考音频
-                speak(plainText(msg.text), msg.emotion);
+            if (msg.role === 'ai' && !msg.error && msg.text) {
+                // 带着这条回复的情绪去合成，后端照着它挑参考音频；工作对话开了「语音朗读」也会开口
+                if (msg.mode === 'pet' || workVoiceOn()) {
+                    speak(plainText(msg.text), msg.emotion);
+                }
             }
         }
         saveChats();
@@ -14479,6 +14514,7 @@
                 signal: controller.signal
             });
             if (!res.ok) throw new Error(await errorText(res));
+            showSpeechEmotion(res.headers.get('X-Emotion'));
             if (!res.body) throw new Error('浏览器拿不到流式响应');
             const reader = res.body.getReader();
             const head = new Uint8Array(44);
@@ -14561,8 +14597,58 @@
      * 把一句话交给 GPT-SoVITS 合成并播放；失败不打断聊天。
      * emotion 是这条回复对应的情绪（来自 <emo> 标签），传空则后端按本地规则挑。
      */
+    /** 工作对话的朗读开关（顶栏「语音朗读」，默认关） */
+    function workVoiceOn() {
+        const box = document.getElementById('workVoiceToggle');
+        return !!(box && box.checked);
+    }
+
+    /** 视频（页面/mpv）或音乐正在播放时看板娘先闭嘴，媒体停了再开口 */
+    function mediaMutesSpeech() {
+        if (watchVideoBoxEl && !watchVideoBoxEl.hidden) {
+            if (watch.mode === 'mpv') {
+                if (!watch.paused) return true;
+            } else if (watchVideoEl && watchVideoEl.src && !watchVideoEl.paused && !watchVideoEl.ended) {
+                return true;
+            }
+        }
+        if (musicAudio.src && !musicAudio.paused) return true;
+        return false;
+    }
+
+    /** 朗读的总闸：看板娘模式跟「语音」开关，工作模式跟「语音朗读」开关；媒体播放时一律暂停 */
+    function speechAllowedNow() {
+        if (!voiceTtsReady) return false;
+        if (state.mode === 'pet' ? !state.speak : !workVoiceOn()) return false;
+        return !mediaMutesSpeech();
+    }
+
+    /**
+     * 这句话实际用的合成情绪（后端响应头 X-Emotion 返回），在气泡字号按钮旁显示 8 秒。
+     * 「情绪自动切换」到底切没切，现在看得见了。
+     */
+    let speechEmotionTimer = 0;
+    function showSpeechEmotion(header) {
+        const chip = document.getElementById('bubbleEmoChip');
+        if (!chip) return;
+        let emotion = '';
+        try {
+            emotion = header ? decodeURIComponent(header).trim() : '';
+        } catch (e) {
+            emotion = (header || '').trim();
+        }
+        if (!emotion || !speechAllowedNow()) {
+            chip.hidden = true;
+            return;
+        }
+        chip.textContent = emotion;
+        chip.hidden = false;
+        if (speechEmotionTimer) clearTimeout(speechEmotionTimer);
+        speechEmotionTimer = setTimeout(() => { chip.hidden = true; }, 8000);
+    }
+
     async function speak(text, emotion) {
-        if (!state.speak || state.mode !== 'pet' || !voiceTtsReady) return;
+        if (!speechAllowedNow()) return;
         const say = speechText(text);
         if (!say || !/[\p{L}\p{N}]/u.test(say)) return;
         // 上一句可能还在流式播放，先停掉再开口，两句不会叠在一起抢同一个 AudioContext
@@ -14585,6 +14671,7 @@
                 body: JSON.stringify({ text: say, emotion: emotion || '' })
             });
             if (!res.ok) throw new Error(await errorText(res));
+            showSpeechEmotion(res.headers.get('X-Emotion'));
             const blob = await res.blob();
             if (seq !== speechSeq) return;
             stopSpeech();
@@ -16257,9 +16344,11 @@
             const tools = document.createElement('div');
             tools.className = 'bubble-font-tools';
             tools.id = 'bubbleFontTools';
-            tools.innerHTML = '<button id="bubbleFontMinus" type="button" title="减小字号" aria-label="减小字号">A−</button>'
+            tools.innerHTML = '<span class="bubble-emo-chip" id="bubbleEmoChip" hidden title="这句话实际用的合成语气"></span>'
+                + '<button id="bubbleFontMinus" type="button" title="减小字号" aria-label="减小字号">A−</button>'
                 + '<span class="bubble-font-value" id="bubbleFontValue">13</span>'
-                + '<button id="bubbleFontPlus" type="button" title="增大字号" aria-label="增大字号">A+</button>';
+                + '<button id="bubbleFontPlus" type="button" title="增大字号" aria-label="增大字号">A+</button>'
+                + '<button id="bubbleClose" type="button" title="收起气泡（朗读也会停下）" aria-label="收起气泡">×</button>';
             bubble.append(tools);
             applyBubbleFont(bubbleFontSize);
         }
@@ -16525,6 +16614,9 @@
         entry.speaks = entry.speaks && typeof entry.speaks === "object" && !Array.isArray(entry.speaks)
             ? entry.speaks
             : {};
+        entry.emo = entry.emo && typeof entry.emo === "object" && !Array.isArray(entry.emo)
+            ? entry.emo
+            : {};
         entry.next = Number.isFinite(entry.next) ? entry.next : 0;
         entry.last = typeof entry.last === "string" ? entry.last : "";
         entry.at = Date.now();
@@ -16534,7 +16626,9 @@
             entry.last = replay;
             store[key] = entry;
             saveTapLines(store);
-            showTapLine(replay, undefined, undefined, entry.speaks[replay] || "");
+            // 重放也带上当时那句的情绪；兜底句按内置映射补
+            showTapLine(replay, undefined, (entry.emo && entry.emo[replay]) || TAP_EMOTIONS[replay] || "",
+                entry.speaks[replay] || "");
             return;
         }
 
@@ -16550,7 +16644,7 @@
             if (say) entry.speaks[fallback] = say;
             store[key] = entry;
             saveTapLines(store);
-            showTapLine(fallback, undefined, undefined, say);
+            showTapLine(fallback, undefined, TAP_EMOTIONS[fallback] || "", say);
             return;
         }
         if (!entry.lines.includes(line)) {
@@ -16562,6 +16656,7 @@
             }
         }
         entry.speaks[line] = said.speak || "";
+        if (said.emotion) entry.emo[line] = said.emotion;
         entry.next = 0;
         entry.last = line;
         store[key] = entry;
@@ -17045,6 +17140,13 @@
         renderSession();
     });
 
+    /* 工作对话朗读开关：默认关；关掉时把正在念的句子停掉 */
+    document.getElementById('workVoiceToggle').addEventListener('change', (e) => {
+        state.workVoice = e.target.checked;
+        saveSettings();
+        if (!state.workVoice && state.mode === 'work') stopSpeech();
+    });
+
     /* 看板娘对话：底部输入条 */
     petForm.addEventListener('submit', e => {
         e.preventDefault();
@@ -17096,8 +17198,14 @@
         if (!state.speak) stopSpeech();
     });
 
-    /* 气泡字号：A− / A+ 各 1px，改完立刻生效并存到本地；按钮在气泡里，用事件代理省得重建后失效 */
+    /* 气泡字号：A− / A+ 各 1px，改完立刻生效并存到本地；× 收起气泡并停下朗读；按钮在气泡里，用事件代理省得重建后失效 */
     document.addEventListener('click', (e) => {
+        if (e.target.closest('#bubbleClose')) {
+            const bubble = document.getElementById('petBubble');
+            if (bubble) bubble.classList.remove('show');
+            stopSpeech();
+            return;
+        }
         const btn = e.target.closest('#bubbleFontMinus, #bubbleFontPlus');
         if (!btn) return;
         const next = bubbleFontSize + (btn.id === 'bubbleFontPlus' ? 1 : -1);
@@ -20565,6 +20673,12 @@
     }
     const musicHandleEl = document.getElementById('musicHandle');
     const musicPanelEl = document.getElementById('musicPanel');
+
+    /* 视频/音乐一开播就把看板娘正在说的那句话停掉（媒体播放期间新的回复也不再朗读，mediaMutesSpeech 管）。
+       media 的 play 事件不冒泡，用捕获阶段在 document 上接 */
+    document.addEventListener('play', (e) => {
+        if (e.target === musicAudio || e.target === watchVideoEl) stopSpeech();
+    }, true);
     const musicNameEl = document.getElementById('musicName');
     const musicInfoEl = document.getElementById('musicInfo');
     const musicCoverEl = document.getElementById('musicCover');
@@ -21405,6 +21519,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=142"></script>
+    <script src="./live2d/autoload.js?v=143"></script>
 </body>
 </html>
