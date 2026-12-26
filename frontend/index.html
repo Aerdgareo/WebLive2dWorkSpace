@@ -4017,8 +4017,8 @@
         /* 左下角余额角标：常驻显示接口余额，点击刷新（fixed 定位由 JS 跟随输入条，和右侧圆环对称） */
         .balance-chip {
             position: fixed;
-            left: 22px;
-            bottom: 130px;
+            left: 14px;
+            bottom: 16px;
             z-index: 45;
             display: inline-flex;
             align-items: center;
@@ -14148,8 +14148,16 @@
         el.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 10)) + 'px';
         const chip = document.getElementById('balanceChip');
         if (chip) {
-            chip.style.left = Math.max(8, Math.round(r.left + 14)) + 'px';
-            chip.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 10)) + 'px';
+            // 工作对话：整个挪进左侧列表栏的左下角；看板娘形态（列表栏隐藏）退回跟随底部输入条
+            const list = document.getElementById('chatListPanel');
+            const lr = list && !list.hidden ? list.getBoundingClientRect() : null;
+            if (lr && lr.width > 0) {
+                chip.style.left = Math.max(10, Math.round(lr.left + 12)) + 'px';
+                chip.style.bottom = '16px';
+            } else {
+                chip.style.left = Math.max(8, Math.round(r.left + 14)) + 'px';
+                chip.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 10)) + 'px';
+            }
         }
         positionContextPopover();
     }
@@ -22145,6 +22153,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=148"></script>
+    <script src="./live2d/autoload.js?v=149"></script>
 </body>
 </html>
