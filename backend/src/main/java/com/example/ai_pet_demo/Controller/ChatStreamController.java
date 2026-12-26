@@ -922,7 +922,17 @@ public class ChatStreamController {
                     int completionTokens = usage.path("completion_tokens").asInt(0);
                     int totalTokens = usage.path("total_tokens").asInt(promptTokens + completionTokens);
                     if (totalTokens > 0) {
-                        sendUsage(emitter, totalTokens, -1, -1);
+                        // 带上输入/输出明细：前端「最近一轮」能看出 token 花在哪（输入异常大通常是图片）
+                        Map<String, Object> usageData = new LinkedHashMap<>();
+                        usageData.put("used", totalTokens);
+                        usageData.put("limit", contextLimit.get());
+                        if (promptTokens > 0) {
+                            usageData.put("prompt", promptTokens);
+                        }
+                        if (completionTokens > 0) {
+                            usageData.put("completion", completionTokens);
+                        }
+                        send(emitter, "usage", usageData);
                     }
                 }
                 JsonNode delta = chunk.path("choices").path(0).path("delta");
@@ -1414,7 +1424,8 @@ public class ChatStreamController {
             if (image == null || image.dataUrl() == null) {
                 continue;
             }
-            String url = image.dataUrl().trim();
+            // 先把过大的图缩到 1568px 内再发：视觉模型按分辨率算 token，原图直发一张就要几十上百万 token
+            String url = downscaleDataUrl(image.dataUrl().trim(), 1568);
             // 只接受 data:image/...;base64, 形式的图片，长度限制 12MB 左右
             if (!url.startsWith("data:image/") || url.length() > 12 * 1024 * 1024) {
                 continue;
@@ -1434,6 +1445,44 @@ public class ChatStreamController {
             count++;
         }
         return count == 0 ? text : parts;
+    }
+
+    /**
+     * 把过大的图片等比缩到 maxDim 内再转 JPEG（白底压平透明通道），大幅省视觉 token 与带宽。
+     * 缩不了（解码失败、格式不支持）就原样返回。
+     */
+    private static String downscaleDataUrl(String dataUrl, int maxDim) {
+        int b64 = dataUrl.indexOf(";base64,");
+        if (b64 < 0) {
+            return dataUrl;
+        }
+        try {
+            byte[] raw = java.util.Base64.getDecoder().decode(dataUrl.substring(b64 + 8));
+            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(raw));
+            if (src == null) {
+                return dataUrl;
+            }
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= maxDim && h <= maxDim) {
+                return dataUrl;
+            }
+            double scale = (double) maxDim / Math.max(w, h);
+            int nw = Math.max(1, (int) Math.round(w * scale));
+            int nh = Math.max(1, (int) Math.round(h * scale));
+            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(nw, nh, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = out.createGraphics();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, nw, nh);
+            g.drawImage(src, 0, 0, nw, nh, null);
+            g.dispose();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(out, "jpg", bos);
+            return "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bos.toByteArray());
+        } catch (Exception e) {
+            return dataUrl;
+        }
     }
 
     /** 历史里只留附件名和图片名，正文太大不必重复存一份 */
@@ -1519,21 +1568,59 @@ public class ChatStreamController {
 
     // ==================== SSE 输出 ====================
 
+    /** 视觉模型一张图的 token 粗估（主流实现按分辨率分块，缩到 1568px 内一般几百到两千） */
+    private static final int IMAGE_TOKEN_ESTIMATE = 1200;
+
     /** 按当前发给模型的消息估算上下文占用，推送给页面显示「已使用 / 上限」 */
     private void emitUsage(SseEmitter emitter, List<Map<String, Object>> messages,
                            List<Map<String, Object>> definitions, int round) {
-        StringBuilder text = new StringBuilder();
+        int chars = 0;
+        long tokens = 0;
         for (Map<String, Object> message : messages) {
-            Object content = message.get("content");
-            if (content != null) {
-                text.append(content).append('\n');
-            }
+            int[] size = contentSize(message.get("content"));
+            chars += size[0];
+            tokens += size[1];
         }
         if (round == 0 && definitions != null) {
-            text.append(mapper.valueToTree(definitions).toString());
+            String defs = mapper.valueToTree(definitions).toString();
+            chars += defs.length();
+            tokens += estimateTokens(defs);
         }
-        int chars = text.length();
-        sendUsage(emitter, estimateTokens(text.toString()), chars, round);
+        sendUsage(emitter, (int) Math.min(tokens, Integer.MAX_VALUE), chars, round);
+    }
+
+    /**
+     * 消息内容的字符数与 token 估算。
+     * 多模态内容（带图消息）只数文字部分，图片按固定额度估——
+     * base64 是传输载体不是模型「看到」的内容，把 base64 算进去会让占用环瞬间爆表。
+     */
+    private int[] contentSize(Object content) {
+        if (content == null) {
+            return new int[]{0, 0};
+        }
+        if (content instanceof String text) {
+            return new int[]{text.length(), estimateTokens(text)};
+        }
+        if (content instanceof List<?> parts) {
+            int chars = 0;
+            long tokens = 0;
+            for (Object part : parts) {
+                if (!(part instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                if ("text".equals(map.get("type"))) {
+                    String text = String.valueOf(map.get("text"));
+                    chars += text.length();
+                    tokens += estimateTokens(text);
+                } else if ("image_url".equals(map.get("type"))) {
+                    chars += 2500;
+                    tokens += IMAGE_TOKEN_ESTIMATE;
+                }
+            }
+            return new int[]{chars, (int) Math.min(tokens, Integer.MAX_VALUE)};
+        }
+        String text = String.valueOf(content);
+        return new int[]{text.length(), estimateTokens(text)};
     }
 
     /** 中英混合粗估：中日韩字符约 1 token/字，其余约 4 字符/token */

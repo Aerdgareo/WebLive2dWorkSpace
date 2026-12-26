@@ -4111,7 +4111,12 @@
             font-size: 12px;
         }
         .context-popover[hidden] { display: none; }
-        .context-pop-title { font-weight: 600; margin-bottom: 9px; }
+        .context-pop-title { font-weight: 600; margin-bottom: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .ctx-reset-btn {
+            font-size: 10px; font-weight: 500; padding: 1px 8px; border-radius: 8px;
+            border: 1px solid var(--line); background: transparent; color: var(--ink-3); cursor: pointer;
+        }
+        .ctx-reset-btn:hover { color: var(--danger, #d6455f); border-color: var(--danger, #d6455f); }
         .context-pop-row { display: flex; align-items: center; gap: 6px; }
         .context-pop-row input {
             flex: 1;
@@ -6378,9 +6383,10 @@
             <button type="button" data-k="1000">1M</button>
         </div>
         <div class="context-pop-sep" aria-hidden="true"></div>
-        <div class="context-pop-title">Token 消耗与余额</div>
+        <div class="context-pop-title">Token 消耗与余额<button type="button" class="ctx-reset-btn" id="ctxTokenReset" title="清零本地统计（不影响接口余额）">清零</button></div>
         <div class="ctx-stat-row"><span>累计消耗</span><b id="ctxTokenGlobal">0</b><i>全部对话</i></div>
         <div class="ctx-stat-row"><span>当前对话</span><b id="ctxTokenConv">0</b><i id="ctxTokenConvName"></i></div>
+        <div class="ctx-stat-row" id="ctxLastRound" hidden><span>最近一轮</span><b id="ctxLastRoundText">—</b><i id="ctxLastRoundNote"></i></div>
         <div class="ctx-stat-row ctx-balance-row">
             <span>接口余额</span><b id="ctxBalance">—</b>
             <button type="button" class="ctx-balance-refresh" id="ctxBalanceRefresh" title="重新查询余额">刷新</button>
@@ -14204,8 +14210,40 @@
         // 真实计费用量（接口返回的 usage，不带 round/chars 字段）才累计消耗；估算值只用来画占用环
         if (payload.round === undefined && payload.chars === undefined && used > 0) {
             addTokenUsage(convId, used);
+            // 接口带来的输入/输出明细：输入异常大（几十万起）多半是图片被按文本计费
+            const prompt = Number(payload.prompt) || 0;
+            const completion = Number(payload.completion) || 0;
+            if (prompt > 0 || completion > 0) {
+                lastRoundUsage = { prompt, completion, used, at: Date.now() };
+                renderLastRound();
+            }
         }
         renderContextUsage();
+    }
+
+    /** 最近一轮真实用量的输入/输出明细 */
+    let lastRoundUsage = null;
+    function renderLastRound() {
+        const row = document.getElementById('ctxLastRound');
+        const text = document.getElementById('ctxLastRoundText');
+        const note = document.getElementById('ctxLastRoundNote');
+        if (!row || !text) return;
+        if (!lastRoundUsage) {
+            row.hidden = true;
+            return;
+        }
+        row.hidden = false;
+        const p = lastRoundUsage.prompt, c = lastRoundUsage.completion;
+        text.textContent = '输入 ' + fmtTokenNum(p) + ' · 输出 ' + fmtTokenNum(c);
+        if (note) {
+            if (p >= 50000) {
+                note.textContent = '⚠️ 输入异常大';
+                note.title = '输入 token 高达 ' + p.toLocaleString() + '——通常是图片过大被按文本/高分辨率计费，或历史里带了超大文件内容';
+            } else {
+                note.textContent = '';
+                note.title = '';
+            }
+        }
     }
 
     /* ---------------- Token 消耗与接口余额 ---------------- */
@@ -14392,6 +14430,14 @@
             fetchBalance(false);
         });
         document.getElementById('ctxBalanceRefresh').addEventListener('click', () => fetchBalance(true));
+        document.getElementById('ctxTokenReset').addEventListener('click', () => {
+            if (!confirm('清零本地 Token 消耗统计？（只清这里的数字，不影响接口余额，接口该扣的已经扣了）')) return;
+            tokenStats = { global: 0, convs: {} };
+            try { localStorage.setItem(TOKEN_STATS_KEY, JSON.stringify(tokenStats)); } catch (e) { /* 存满就算了 */ }
+            lastRoundUsage = null;
+            renderTokenStats();
+            renderLastRound();
+        });
         // 左下角余额角标：点击刷新；页面加载就拉一次，角标常驻显示
         const balanceChip = document.getElementById('balanceChip');
         if (balanceChip) balanceChip.addEventListener('click', () => fetchBalance(true));
@@ -22153,6 +22199,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=149"></script>
+    <script src="./live2d/autoload.js?v=150"></script>
 </body>
 </html>
