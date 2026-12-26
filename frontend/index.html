@@ -967,6 +967,15 @@
 
         body.offline #statusText { color: var(--t-danger-alt); }
 
+        /* 头像和名字可自定义：悬停提示，名字编辑时虚线下划线 */
+        .header-avatar { cursor: pointer; }
+        .header-avatar:hover img { filter: brightness(1.06); }
+        #petNameEl { cursor: text; }
+        #petNameEl[contenteditable="plaintext-only"] {
+            outline: none;
+            border-bottom: 1px dashed currentColor;
+        }
+
         .header-meta { flex: 1; min-width: 48px; }
 
         .header-meta h1 {
@@ -6020,14 +6029,15 @@
 
     <main class="app">
         <header class="app-header">
-            <div class="header-avatar">
+            <div class="header-avatar" id="headerAvatar" title="点击更换头像">
                 <img src="qingyue.jpg" alt="清月的头像">
                 <span class="online-dot" aria-hidden="true"></span>
             </div>
             <div class="header-meta">
-                <h1>清月</h1>
+                <h1 id="petNameEl" title="点击修改名字">清月</h1>
                 <p id="statusText">在线 · 随时陪你聊天</p>
             </div>
+            <input type="file" id="avatarInput" accept="image/*" hidden>
             <button class="ghost-btn" id="memoryBtn" type="button" title="记忆与画像" aria-label="记忆与画像">
                 <svg aria-hidden="true"><use href="#icon-memory"/></svg>
             </button>
@@ -6080,7 +6090,7 @@
         <div class="app-sub">
             <div class="tabs" id="modeTabs" role="tablist" aria-label="对话模式">
                 <button class="tab active" type="button" data-mode="work">工作对话</button>
-                <button class="tab" type="button" data-mode="pet">和清月聊天</button>
+                <button class="tab" type="button" data-mode="pet">日常闲聊</button>
             </div>
             <label class="switch" title="逐字输出；关闭后等整段回答生成完再一次性显示">
                 <input type="checkbox" id="streamToggle" checked>
@@ -6387,7 +6397,7 @@
                 <div class="job-row">
                     <select id="jobMode">
                         <option value="work">工作对话</option>
-                        <option value="pet">和清月聊天</option>
+                        <option value="pet">日常闲聊</option>
                     </select>
                     <select id="jobType">
                         <option value="interval">每隔一段时间</option>
@@ -6599,7 +6609,7 @@
             <div class="prompt-body">
                 <div class="prompt-tabs" id="promptTabs">
                     <button class="prompt-tab active" type="button" data-mode="work">工作对话</button>
-                    <button class="prompt-tab" type="button" data-mode="pet">和清月聊天</button>
+                    <button class="prompt-tab" type="button" data-mode="pet">日常闲聊</button>
                 </div>
                 <textarea class="prompt-area" id="promptArea" spellcheck="false" placeholder="留空则使用内置提示词"></textarea>
             </div>
@@ -7092,6 +7102,144 @@
     const VOICE_START_URL = API_BASE + "/ai/voice/start";
     const WORKSPACE_URL = API_BASE + "/ai/workspace";
     const PET_AVATAR = "qingyue.jpg";
+
+    /* ---------------- 看板娘身份自定义：头像 + 名字 ----------------
+     * 头像点资料卡圆形图片换（本地压缩成 256 方图存 localStorage）；
+     * 名字点名字改，改完全局生效（文本节点、placeholder、title、alt 里的默认名都会替换）。 */
+    const PERSONA_KEY = "qingyuePersona";
+    const PET_DEFAULT_NAME = "清月";
+    let personaLastSource = PET_DEFAULT_NAME;   // 上一次生效的名字，改名后旧名也要一并替换
+    let PERSONA = (() => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(PERSONA_KEY) || "{}");
+            return {
+                name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 12) : "",
+                avatar: typeof raw.avatar === "string" && raw.avatar.startsWith("data:image") ? raw.avatar : ""
+            };
+        } catch (e) {
+            return { name: "", avatar: "" };
+        }
+    })();
+    const petName = () => PERSONA.name || PET_DEFAULT_NAME;
+    const petAvatar = () => PERSONA.avatar || PET_AVATAR;
+    const savePersona = () => localStorage.setItem(PERSONA_KEY, JSON.stringify(PERSONA));
+
+    /** 把界面里旧名字替换成当前名字（跳过脚本、输入区，避免破坏代码和正在打字的内容） */
+    function personaReplaceName(root) {
+        const newName = petName();
+        const sources = [...new Set([PET_DEFAULT_NAME, personaLastSource])].filter(n => n && n !== newName);
+        if (!sources.length) return;
+        const hit = node => sources.some(s => node.nodeValue && node.nodeValue.includes(s));
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                if (!node.parentElement) return NodeFilter.FILTER_REJECT;
+                if (node.parentElement.closest('script, style, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return NodeFilter.FILTER_REJECT;
+                return hit(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+            }
+        });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(node => {
+            let v = node.nodeValue;
+            sources.forEach(s => { v = v.split(s).join(newName); });
+            node.nodeValue = v;
+        });
+        ["placeholder", "title", "alt"].forEach(attr => {
+            root.querySelectorAll("[" + attr + "]").forEach(el => {
+                let v = el.getAttribute(attr);
+                if (!v) return;
+                let changed = false;
+                sources.forEach(s => { if (v.includes(s)) { v = v.split(s).join(newName); changed = true; } });
+                if (changed) el.setAttribute(attr, v);
+            });
+        });
+    }
+
+    /** 身份变更后刷新：资料卡、欢迎区头像、页面标题，再全局替换旧名字 */
+    function applyPersona() {
+        const name = petName();
+        document.title = name + " · 网页看板娘";
+        const nameEl = document.getElementById("petNameEl");
+        if (nameEl && nameEl.textContent !== name) nameEl.textContent = name;
+        document.querySelectorAll(".header-avatar img, .hero-avatar img").forEach(img => {
+            img.src = petAvatar();
+            img.alt = name + "的头像";
+        });
+        personaReplaceName(document.body);
+        personaLastSource = name;
+    }
+
+    /** 动态插入的内容（toast、欢迎语、重渲染的消息）也可能带旧名字，防抖补一刀 */
+    let personaSweepTimer = null;
+    new MutationObserver(() => {
+        if (!PERSONA.name && personaLastSource === PET_DEFAULT_NAME) return;   // 没自定义过就不用盯
+        if (personaSweepTimer) return;
+        personaSweepTimer = setTimeout(() => {
+            personaSweepTimer = null;
+            personaReplaceName(document.body);
+        }, 80);
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+
+    /** 头像文件压成 256×256 方图（cover 裁切），dataURL 存本地 */
+    function compressAvatar(file) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                const size = 256;
+                const canvas = document.createElement("canvas");
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext("2d");
+                const scale = Math.max(size / img.width, size / img.height);
+                const w = img.width * scale, h = img.height * scale;
+                ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+                URL.revokeObjectURL(url);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("图片读取失败")); };
+            img.src = url;
+        });
+    }
+
+    const headerAvatarEl = document.getElementById("headerAvatar");
+    const avatarInputEl = document.getElementById("avatarInput");
+    const petNameEl = document.getElementById("petNameEl");
+    if (headerAvatarEl && avatarInputEl) {
+        headerAvatarEl.addEventListener("click", () => avatarInputEl.click());
+        avatarInputEl.addEventListener("change", async () => {
+            const file = avatarInputEl.files && avatarInputEl.files[0];
+            avatarInputEl.value = "";
+            if (!file || !file.type.startsWith("image/")) return;
+            try {
+                PERSONA.avatar = await compressAvatar(file);
+                savePersona();
+                applyPersona();
+            } catch (e) { /* 图片坏了就当没点过 */ }
+        });
+    }
+    if (petNameEl) {
+        petNameEl.addEventListener("click", () => {
+            petNameEl.contentEditable = "plaintext-only";
+            petNameEl.focus();
+            const range = document.createRange();
+            range.selectNodeContents(petNameEl);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+        });
+        petNameEl.addEventListener("keydown", e => {
+            if (e.key === "Enter") { e.preventDefault(); petNameEl.blur(); }
+        });
+        petNameEl.addEventListener("blur", () => {
+            petNameEl.contentEditable = "false";
+            const val = (petNameEl.textContent || "").trim().slice(0, 12);
+            PERSONA.name = val && val !== PET_DEFAULT_NAME ? val : "";
+            savePersona();
+            applyPersona();
+        });
+    }
+    applyPersona();
 
     const SETTINGS_KEY = "qingyueChatSettings";
     const CHATS_KEY = "qingyueChats";
@@ -11188,8 +11336,8 @@
         const el = document.createElement('div');
         el.className = "avatar";
         const img = document.createElement('img');
-        img.src = PET_AVATAR;
-        img.alt = "清月";
+        img.src = petAvatar();
+        img.alt = petName();
         el.appendChild(img);
         return el;
     }
@@ -21519,6 +21667,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=143"></script>
+    <script src="./live2d/autoload.js?v=144"></script>
 </body>
 </html>
