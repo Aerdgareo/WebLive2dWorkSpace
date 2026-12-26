@@ -531,5 +531,14 @@ WebLive2dWorkSpace/
 │   ├── asr_server.py             语音识别服务（9881）
 │   ├── mpv_bridge.py             视频陪伴模式桥接（8091）：mpv 控制、字幕与字体
 │   └── music_bridge.py           音乐播放桥接
-└── extension/                    浏览器扩展浮窗形态（?embed=pet）
+├── extension/                    浏览器扩展浮窗形态（?embed=pet）
+└── LICENSE                       GNU General Public License v3.0 许可证全文
 ```
+
+---
+
+## 开源协议
+
+本项目以 **GNU General Public License v3.0（GPLv3）** 协议开源，许可证全文见 [LICENSE](LICENSE)。
+
+你可以自由使用、修改和分发本项目（包括商业用途），但分发衍生作品时必须以同样的 GPLv3 协议开源，并保留原始版权与许可声明；本软件不提供任何担保，详见许可证原文。
