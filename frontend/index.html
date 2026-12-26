@@ -4013,6 +4013,36 @@
             transition: opacity .15s, transform .15s;
         }
         .context-ring:hover { opacity: 1; transform: scale(1.06); }
+
+        /* 左下角余额角标：常驻显示接口余额，点击刷新（fixed 定位由 JS 跟随输入条，和右侧圆环对称） */
+        .balance-chip {
+            position: fixed;
+            left: 22px;
+            bottom: 130px;
+            z-index: 45;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 32px;
+            padding: 0 12px 0 10px;
+            border-radius: 16px;
+            background: var(--t-surf-f2f3f7);
+            border: 1px solid var(--line);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, .24);
+            color: var(--ink);
+            font-size: 12px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+            user-select: none;
+            opacity: .92;
+            transition: opacity .15s, transform .15s;
+        }
+        .balance-chip:hover { opacity: 1; transform: scale(1.05); }
+        .balance-chip svg { width: 15px; height: 15px; flex: 0 0 auto; color: var(--ink-3); }
+        .balance-chip.refreshing svg { animation: balance-spin .9s linear infinite; }
+        @keyframes balance-spin { to { transform: rotate(360deg); } }
+        .balance-chip[hidden] { display: none; }
         .context-ring svg {
             width: 26px;
             height: 26px;
@@ -6326,6 +6356,15 @@
         </svg>
         <div class="ctx-ring-tip" id="contextUsageText">0.0% · 0 / 300.0K 上下文已使用</div>
     </div>
+    <!-- 左下角余额角标：常驻显示接口余额，点击刷新 -->
+    <button class="balance-chip" id="balanceChip" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="6" width="18" height="13" rx="2.5"/>
+            <path d="M3 10.5h18"/>
+            <path d="M7 15h4"/>
+        </svg>
+        <span id="balanceChipText">—</span>
+    </button>
     <div class="context-popover" id="contextPopover" hidden>
         <div class="context-pop-title">修改上下文上限（K token）</div>
         <div class="context-pop-row">
@@ -14101,9 +14140,17 @@
         const el = document.getElementById('contextUsage');
         const form = document.getElementById('chatForm');
         if (!el || !form) return;
-        const r = form.getBoundingClientRect();
+        // 工作对话用 chatForm 定位；看板娘形态下它被藏起来（量不到尺寸），退回 petForm
+        const petForm = document.getElementById('petForm');
+        const ref = form.getBoundingClientRect().width > 0 ? form : petForm;
+        const r = ref.getBoundingClientRect();
         el.style.right = Math.max(8, Math.round(window.innerWidth - r.right + 14)) + 'px';
         el.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 10)) + 'px';
+        const chip = document.getElementById('balanceChip');
+        if (chip) {
+            chip.style.left = Math.max(8, Math.round(r.left + 14)) + 'px';
+            chip.style.bottom = Math.max(8, Math.round(window.innerHeight - r.top + 10)) + 'px';
+        }
         positionContextPopover();
     }
 
@@ -14215,6 +14262,11 @@
         }
         balancePending = true;
         el.textContent = '查询中…';
+        const chip = document.getElementById('balanceChip');
+        if (chip) {
+            chip.hidden = false;
+            chip.classList.add('refreshing');
+        }
         try {
             const res = await fetch('/ai/config/balance', {
                 method: 'POST',
@@ -14231,27 +14283,46 @@
             el.textContent = '—';
             const tip = document.getElementById('ctxBalanceTip');
             if (tip) tip.textContent = '余额查询失败：' + String(err.message || err).slice(0, 120);
+            if (chip) {
+                const chipText = document.getElementById('balanceChipText');
+                if (chipText) chipText.textContent = '—';
+                chip.title = '余额查询失败，点击重试：' + String(err.message || err).slice(0, 100);
+            }
         } finally {
             balancePending = false;
+            if (chip) chip.classList.remove('refreshing');
         }
     }
 
     function paintBalance(data) {
         const el = document.getElementById('ctxBalance');
         const tip = document.getElementById('ctxBalanceTip');
+        const chip = document.getElementById('balanceChip');
+        const chipText = document.getElementById('balanceChipText');
         const list = Array.isArray(data.balances) ? data.balances : [];
         if (!el) return;
-        if (!list.length) {
-            el.textContent = '—';
-            if (tip) tip.textContent = '接口没返回余额信息';
-            return;
+        let text = '—';
+        if (list.length) {
+            const first = list[0];
+            const total = Number(first.total);
+            text = (first.currency || '') + ' '
+                + (Number.isFinite(total) ? total.toFixed(2) : String(first.total || ''));
         }
-        const first = list[0];
-        const total = Number(first.total);
-        el.textContent = (first.currency || '') + ' '
-            + (Number.isFinite(total) ? total.toFixed(2) : String(first.total || ''));
-        if (tip && !data.isAvailable) tip.textContent = '⚠️ 接口提示余额已不可用';
-        else if (tip) tip.textContent = '查询于 ' + new Date(balanceCacheAt).toLocaleTimeString();
+        el.textContent = text;
+        if (tip) {
+            if (!list.length) tip.textContent = '接口没返回余额信息';
+            else if (!data.isAvailable) tip.textContent = '⚠️ 接口提示余额已不可用';
+            else tip.textContent = '查询于 ' + new Date(balanceCacheAt).toLocaleTimeString();
+        }
+        // 左下角角标同步
+        if (chip) {
+            chip.hidden = false;
+            if (chipText) chipText.textContent = text;
+            chip.title = list.length
+                ? '接口余额' + (data.isAvailable ? '' : '（⚠️ 已不可用）') + ' · 查询于 '
+                    + new Date(balanceCacheAt).toLocaleTimeString() + '，点击刷新'
+                : '接口没返回余额信息，点击重试';
+        }
     }
 
     function closeContextPopover() {
@@ -14313,6 +14384,11 @@
             fetchBalance(false);
         });
         document.getElementById('ctxBalanceRefresh').addEventListener('click', () => fetchBalance(true));
+        // 左下角余额角标：点击刷新；页面加载就拉一次，角标常驻显示
+        const balanceChip = document.getElementById('balanceChip');
+        if (balanceChip) balanceChip.addEventListener('click', () => fetchBalance(true));
+        fetchBalance(false);
+        positionContextUsage();
         save.addEventListener('click', () => saveContextLimit(input.value));
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); saveContextLimit(input.value); }
@@ -22069,6 +22145,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=147"></script>
+    <script src="./live2d/autoload.js?v=148"></script>
 </body>
 </html>
