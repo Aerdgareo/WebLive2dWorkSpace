@@ -5433,6 +5433,10 @@
         }
         .watch-subpop .subpop-row:hover { background: rgba(255, 255, 255, 0.1); }
         .watch-subpop .subpop-row.current { color: var(--art-theme, #c9455f); }
+        /* 与视频文件名匹配的字幕（自动识别会优先选中的那条）：主题色弱高亮 + 「同名」角标 */
+        .watch-subpop .subpop-row.matched { color: var(--art-theme, #c9455f); }
+        .watch-subpop .subpop-row.matched .subpop-row-icon svg { opacity: 0.75; }
+        .watch-subpop .subpop-row.matched .subpop-row-value { color: var(--art-theme, #c9455f); opacity: 0.8; }
         .watch-subpop .subpop-row.back { border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
         .watch-subpop .subpop-row.empty { cursor: default; color: rgba(255, 255, 255, 0.45); font-size: 12px; }
         .watch-subpop .subpop-row.empty:hover { background: transparent; }
@@ -19037,6 +19041,14 @@
         const a = spopNorm(file), b = spopNorm(current);
         return a === b || spopBase(file).toLowerCase() === spopBase(current).toLowerCase();
     };
+    const spopStem = path => spopBase(path).replace(/\.[^.]+$/, '').toLowerCase();
+    /** 字幕文件名与视频文件名是否匹配（EP01.mkv ↔ EP01.ass / EP01.chs.srt），与后端自动识别的「同名优先」规则一致 */
+    const spopMatchesVideo = (file, videoPath) => {
+        const stem = spopStem(videoPath);
+        if (!stem || !file) return false;
+        const sub = spopStem(file);
+        return sub === stem || sub.startsWith(stem + '.') || sub.startsWith(stem + '-');
+    };
     const watchSubOffsetLabel = off => {
         const n = Number(off) || 0;
         if (Math.abs(n) < 0.005) return '默认';
@@ -19085,10 +19097,27 @@
         watchSubPopRender();
     }
 
-    /** 字幕候选文件：先看视频所在目录；拖入的临时副本目录里没有就退到最近浏览过的真实目录 */
+    /** 字幕候选文件：只列「识别到的」字幕——桥接按视频名匹配（同名的排前面，其次同前缀；
+     *  拖入临时目录里跟视频一起进来的名字不同也算）。视频目录一条都没有时，退到最近浏览过的
+     *  真实目录，且只保留文件名与视频匹配的字幕 */
     async function watchSubCandidates(rawPath) {
         const raw = watchCleanPath(rawPath);
         if (!raw || /^https?:\/\//i.test(raw)) return [];
+        const fromList = async video => {
+            if (!video) return [];
+            try {
+                await ensureWatchBridge();
+                const res = await fetch(WATCH_BRIDGE + '/subtitles/list?path=' + encodeURIComponent(video), { cache: 'no-store' });
+                const data = await res.json();
+                if (!data || !data.ok) return [];
+                return (data.files || []).map(f => ({
+                    name: f.name || String(f.file || '').split(/[\\/]/).pop(),
+                    file: f.file
+                }));
+            } catch (err) {
+                return [];
+            }
+        };
         const readDir = async dir => {
             if (!dir) return [];
             try {
@@ -19103,11 +19132,14 @@
                 return [];
             }
         };
-        const dir = watchDirOf(raw);
-        const fallback = watchSubStartDir(raw) || '';
-        let files = await readDir(dir);
-        if (!files.length && fallback && spopNorm(fallback) !== spopNorm(dir)) files = await readDir(fallback);
-        // 当前挂着的字幕如果不在视频目录里（比如跟视频一起拖进来的、落在临时目录），也列进来并标成当前项
+        let files = await fromList(raw);
+        if (!files.length) {
+            const fallback = watchSubStartDir(raw) || '';
+            if (fallback && spopNorm(fallback) !== spopNorm(watchDirOf(raw))) {
+                files = (await readDir(fallback)).filter(item => spopMatchesVideo(item.file, raw));
+            }
+        }
+        // 当前挂着的字幕如果不在识别结果里（比如手动从别的文件夹挑的），也列进来并标成当前项
         const extra = [];
         for (const cur of [watchSubPath, watchSubPath2]) {
             if (!cur) continue;
@@ -19162,15 +19194,18 @@
             if (watchSubPopLoading) {
                 rows.push(watchSubPopEmpty('正在找字幕…'));
             } else if (!watchSubPopFiles.length) {
-                rows.push(watchSubPopEmpty('这个目录里没找到字幕文件'));
+                rows.push(watchSubPopEmpty('没识别到与这条视频相关的字幕（可从文件夹手动选）'));
             }
             watchSubPopFiles.forEach(item => {
                 const current = which === 'second' ? spopIsCurrent(item.file, watchSubFile2) : spopIsCurrent(item.file, watchSubFile);
+                // 与视频同名的字幕标出来：自动识别优先选的就是它；已挂载的仍按「当前」高亮
+                const matched = !current && spopMatchesVideo(item.file, watch.path || watchPathEl.value);
                 rows.push(watchSubPopRow({
                     icon: 'file',
                     label: item.name,
-                    title: item.file,
-                    cls: current ? 'current' : '',
+                    title: item.file + (matched ? '\n与视频同名，自动识别会优先选中这条' : ''),
+                    value: matched ? '同名' : '',
+                    cls: current ? 'current' : (matched ? 'matched' : ''),
                     right: 'check',
                     onClick: () => watchSubPopPick(item, which)
                 }));
