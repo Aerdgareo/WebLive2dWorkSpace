@@ -7239,12 +7239,21 @@
                 PERSONA.avatar = await compressAvatar(file);
                 savePersona();
                 applyPersona();
+                if (typeof showTaskToast === "function") showTaskToast("头像换好了");
             } catch (e) { /* 图片坏了就当没点过 */ }
         });
     }
     if (petNameEl) {
+        let nameBeforeEdit = petNameEl.textContent || "";
         petNameEl.addEventListener("click", () => {
-            petNameEl.contentEditable = "plaintext-only";
+            if (petNameEl.isContentEditable) return;
+            nameBeforeEdit = petNameEl.textContent || "";
+            try {
+                petNameEl.contentEditable = "plaintext-only";
+            } catch (e) {
+                // 老浏览器不支持 plaintext-only 会抛错，退回普通编辑模式
+                petNameEl.contentEditable = "true";
+            }
             petNameEl.focus();
             const range = document.createRange();
             range.selectNodeContents(petNameEl);
@@ -7254,14 +7263,24 @@
         });
         petNameEl.addEventListener("keydown", e => {
             if (e.key === "Enter") { e.preventDefault(); petNameEl.blur(); }
+            if (e.key === "Escape") { petNameEl.textContent = nameBeforeEdit; petNameEl.blur(); }
         });
-        petNameEl.addEventListener("blur", () => {
+        // blur 和 focusout 都监听：有的浏览器只发其中一个，isContentEditable 挡住重复保存
+        const finishNameEdit = () => {
+            if (!petNameEl.isContentEditable) return;
             petNameEl.contentEditable = "false";
             const val = (petNameEl.textContent || "").trim().slice(0, 12);
+            const before = PERSONA.name || PET_DEFAULT_NAME;
             PERSONA.name = val && val !== PET_DEFAULT_NAME ? val : "";
             savePersona();
             applyPersona();
-        });
+            const after = PERSONA.name || PET_DEFAULT_NAME;
+            if (after !== before && typeof showTaskToast === "function") {
+                showTaskToast("改好了，以后就叫「" + after + "」");
+            }
+        };
+        petNameEl.addEventListener("blur", finishNameEdit);
+        petNameEl.addEventListener("focusout", finishNameEdit);
     }
     applyPersona();
 
@@ -11910,7 +11929,9 @@
                 ? st.seconds
                 : Math.round((Date.now() - started) / 1000);
             text.textContent = st.text || '正在生成图片';
-            time.textContent = (st.stage === 'done' || st.stage === 'fail') ? '' : '已等待 ' + secs + 's';
+            time.textContent = (st.stage === 'done' || st.stage === 'fail') ? ''
+                : st.percent != null ? '已完成 ' + st.percent + '%'
+                : '已等待 ' + secs + 's';
         };
         render();
         if (st.stage !== 'done' && st.stage !== 'fail') {
@@ -14061,7 +14082,7 @@
         } else if (event.name === "imgprogress") {
             // 生图进度：start → run（每 5 秒一跳）→ done / fail
             if (payload.stage === "start") msg.imgStartAt = Date.now();
-            msg.imgProgress = { stage: payload.stage || "run", text: payload.text || "", seconds: payload.seconds };
+            msg.imgProgress = { stage: payload.stage || "run", text: payload.text || "", seconds: payload.seconds, percent: payload.percent };
             paintImgProgress(msg);
             markBusy(msg, payload.stage === "done" ? "出图完成"
                 : payload.stage === "fail" ? "出图失败" : "正在生成图片…");
@@ -21743,6 +21764,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=145"></script>
+    <script src="./live2d/autoload.js?v=146"></script>
 </body>
 </html>

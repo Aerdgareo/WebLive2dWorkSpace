@@ -347,7 +347,7 @@ ai.vision.model=qwen-vl-plus
 - 默认超时 60 秒（最多 300），输出封顶约 12000 字符
 - **安全边界**：`format`、`diskpart`、`shutdown`、`taskkill`、`reg delete`、`rmdir /s`、`del /f`、`rm -rf`、`Remove-Item` 等破坏性命令会被直接拦截
 - 执行后按真实退出码和输出汇报，不会编造结果
-- **生图进度条**：跑 `comfyui-skill run` 出图时，聊天里会出现 🎨 进度卡——「开始生成图片」→ 每 5 秒一次「还在画…已等待 N 秒」（秒数每秒自跳）→ ✅ 出图完成 / ❌ 出图没成功（带用时），不用再对着思考过程里的原始日志猜进度
+- **生图进度条（带真实百分比）**：出图时聊天里会出现 🎨 进度卡——「开始生成图片」→ 「正在出图…已完成 N%」（实时采样进度，秒数每秒自跳）→ ✅ 出图完成 / ❌ 出图没成功（带用时），不用再对着思考过程里的原始日志猜进度。百分比来自后端直连 ComfyUI WebSocket 的 `progress_state` 事件（需给 ComfyUI 打进度广播补丁，见 `execution.py.qingyue-bak` / `progress.py` 内 `[qingyue patch]` 注释；连不上时自动退回「已等待 N 秒」兜底）
 
 ### 工具调用轮数
 

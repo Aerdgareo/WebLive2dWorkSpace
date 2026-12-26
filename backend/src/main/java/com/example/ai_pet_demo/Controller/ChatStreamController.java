@@ -37,9 +37,11 @@ import tools.WebSearchTools;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.net.URI;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
@@ -190,6 +192,8 @@ public class ChatStreamController {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient http;
+    /** ComfyUI 的 WebSocket 地址：生图时连上去读真实采样进度（百分比） */
+    private final String comfyWsUrl;
 
     private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "ai-chat-stream");
@@ -263,7 +267,8 @@ public class ChatStreamController {
                                 @Value("${ai.max-tokens:8192}") int maxTokens,
                                 @Value("${ai.context.limit-tokens:300000}") int contextLimitTokens,
                                 @Value("${ai.max-rounds:30}") int maxRounds,
-                                @Value("${ai.max-tool-calls:120}") int maxToolCalls) {
+                                @Value("${ai.max-tool-calls:120}") int maxToolCalls,
+                                @Value("${ai.comfyui.ws:ws://127.0.0.1:8888/ws}") String comfyWsUrl) {
         this.eventService = eventService;
         this.aux = aux;
         this.contextBudget = Math.max(4000, contextBudget);
@@ -281,6 +286,7 @@ public class ChatStreamController {
         this.contextLimit = new AtomicInteger(Math.max(1000, contextLimitTokens));
         this.maxRounds = Math.max(1, maxRounds);
         this.maxToolCalls = Math.max(1, maxToolCalls);
+        this.comfyWsUrl = comfyWsUrl;
         this.memoryService = memoryService;
         this.documentService = documentService;
         this.refFileService = refFileService;
@@ -743,11 +749,13 @@ public class ChatStreamController {
                     String toolSummary = summarize(call);
                     boolean imgGen = isImageGenCall(call);
                     long imgStart = imgGen ? System.currentTimeMillis() : 0;
+                    ComfyProgressWatcher imgWatcher = null;
                     if (imgGen) {
                         // 生图是长任务：先给个准话，别让用户对着黑盒干等
                         send(emitter, "imgprogress", Map.of(
                                 "stage", "start",
                                 "text", "开始生成图片：任务已交给 ComfyUI，一般 20~60 秒出图，稍等一下～"));
+                        imgWatcher = new ComfyProgressWatcher(emitter);
                     }
                     if (loopGuardTriggered || repeat >= LOOP_GUARD_REPEAT || totalToolCalls > maxToolCalls) {
                         if (!loopGuardTriggered) {
@@ -767,10 +775,17 @@ public class ChatStreamController {
                                 result = pending.get(5, TimeUnit.SECONDS);
                             } catch (TimeoutException te) {
                                 long elapsed = (System.currentTimeMillis() - imgStart) / 1000;
-                                send(emitter, "imgprogress", Map.of(
-                                        "stage", "run",
-                                        "seconds", elapsed,
-                                        "text", "还在画…已等待 " + elapsed + " 秒"));
+                                Integer percent = imgWatcher == null ? null : imgWatcher.percentFromTick();
+                                Map<String, Object> tick = new LinkedHashMap<>();
+                                tick.put("stage", "run");
+                                tick.put("seconds", elapsed);
+                                if (percent != null) {
+                                    tick.put("percent", percent);
+                                    tick.put("text", "正在出图…已完成 " + percent + "%");
+                                } else {
+                                    tick.put("text", "还在画…已等待 " + elapsed + " 秒");
+                                }
+                                send(emitter, "imgprogress", tick);
                             } catch (ExecutionException ee) {
                                 result = "命令执行失败：" + (ee.getCause() == null ? "未知错误" : ee.getCause().getMessage());
                             } catch (InterruptedException ie) {
@@ -784,6 +799,7 @@ public class ChatStreamController {
                     if (imgGen && result != null) {
                         long elapsed = (System.currentTimeMillis() - imgStart) / 1000;
                         boolean ok = result.contains("prompt_id") || result.startsWith("退出码：0");
+                        if (imgWatcher != null) imgWatcher.close();
                         send(emitter, "imgprogress", Map.of(
                                 "stage", ok ? "done" : "fail",
                                 "seconds", elapsed,
@@ -1081,6 +1097,113 @@ public class ChatStreamController {
         if (!RUN_WORD.matcher(args).find()) return false;
         // \brun\b 不会匹配 run_workflow_args 里的 run，所以带这个词或 comfyui 字样的才算真出图
         return args.contains("comfyui") || args.contains("run_workflow_args");
+    }
+
+    /**
+     * ComfyUI 进度监听：连 ws 读 execution/progress 消息，算出当前采样步的百分比，
+     * 每次收到进度就往 SSE 推一条 imgprogress（run + percent）。连不上就静默——
+     * 上面的 5 秒 tick 兜底照样能告诉用户「还在画」。
+     */
+    private final class ComfyProgressWatcher implements WebSocket.Listener {
+        private final SseEmitter emitter;
+        private final long startedAt = System.currentTimeMillis();
+        private final StringBuilder buffer = new StringBuilder();
+        private WebSocket socket;
+        private volatile boolean closed;
+        private volatile int latestPercent = -1;
+
+        ComfyProgressWatcher(SseEmitter emitter) {
+            this.emitter = emitter;
+            try {
+                socket = HttpClient.newHttpClient().newWebSocketBuilder()
+                        .connectTimeout(Duration.ofSeconds(3))
+                        .buildAsync(URI.create(comfyWsUrl), this).join();
+            } catch (Exception e) {
+                log.debug("ComfyUI 进度 ws 连接失败（不影响出图）：{}", e.getMessage());
+                socket = null;
+            }
+        }
+
+        @Override
+        public void onOpen(WebSocket ws) {
+            ws.request(1);
+        }
+
+        @Override
+        public synchronized java.util.concurrent.CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            buffer.append(data);
+            if (last) {
+                handle(buffer.toString());
+                buffer.setLength(0);
+            }
+            ws.request(1);
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket ws, Throwable error) {
+            log.debug("ComfyUI 进度 ws 出错（不影响出图）：{}", error.getMessage());
+        }
+
+        private void handle(String json) {
+            if (closed) return;
+            try {
+                com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(json);
+                String type = node.path("type").asText("");
+                com.fasterxml.jackson.databind.JsonNode data = node.path("data");
+                Integer percent = null;
+                if ("progress_state".equals(type)) {
+                    // 新格式：data.nodes = {节点id: {value, max, state}}。
+                    // 用「正在运行的节点」的百分比（采样是最耗时的部分，0→100 平滑）；
+                    // 节点间空隙沿用上一个值，不回跳。
+                    for (com.fasterxml.jackson.databind.JsonNode n : data.path("nodes")) {
+                        if (!"running".equalsIgnoreCase(n.path("state").asText())) continue;
+                        double max = n.path("max").asDouble(0);
+                        if (max > 0) {
+                            percent = (int) Math.min(100, Math.round(n.path("value").asDouble(0) * 100.0 / max));
+                            break;
+                        }
+                    }
+                } else if ("progress".equals(type)) {
+                    // 旧格式：单节点采样步 value/max
+                    long value = data.path("value").asLong(0);
+                    long max = data.path("max").asLong(0);
+                    if (max > 0) {
+                        percent = (int) Math.min(100, Math.round(value * 100.0 / max));
+                    }
+                } else if ("executing".equals(type) && !data.hasNonNull("node")
+                        && !data.path("prompt_id").asText("").isEmpty()) {
+                    // node 为空的 executing：整张图执行完
+                    percent = 100;
+                }
+                // 没变化就不重发，省得刷屏
+                if (percent != null && percent != latestPercent) {
+                    latestPercent = percent;
+                    long elapsed = (System.currentTimeMillis() - startedAt) / 1000;
+                    send(emitter, "imgprogress", Map.of(
+                            "stage", "run",
+                            "seconds", elapsed,
+                            "percent", percent,
+                            "text", "正在出图…已完成 " + percent + "%"));
+                }
+            } catch (Exception ignored) {
+                // ws 里还混着二进制预览帧，解析不动就跳过
+            }
+        }
+
+        /** 5 秒 tick 兜底用：ws 有进度就用它的百分比，没有就返回 null 走秒数 */
+        Integer percentFromTick() {
+            return latestPercent >= 0 ? latestPercent : null;
+        }
+
+        void close() {
+            closed = true;
+            try {
+                if (socket != null) socket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
+            } catch (Exception ignored) {
+                // 已经断了就算了
+            }
+        }
     }
 
     private String summarize(ToolCall call) {
@@ -1444,9 +1567,12 @@ public class ChatStreamController {
 
     private void send(SseEmitter emitter, String event, Object data) {
         try {
-            emitter.send(SseEmitter.event()
-                    .name(event)
-                    .data(mapper.writeValueAsString(data), MediaType.APPLICATION_JSON));
+            // ws 进度线程和主循环会并发写同一条 SSE，锁住避免帧交错
+            synchronized (emitter) {
+                emitter.send(SseEmitter.event()
+                        .name(event)
+                        .data(mapper.writeValueAsString(data), MediaType.APPLICATION_JSON));
+            }
         } catch (Exception ignored) {
             // 浏览器已断开（切换页面等），忽略即可
         }
