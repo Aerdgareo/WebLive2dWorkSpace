@@ -773,6 +773,11 @@ class Handler(BaseHTTPRequestHandler):
         if not exe:
             self._send_json({'ok': False, 'error': '没找到 foobar2000（Beefweb 也没连上）'})
             return
+        # 没在运行就别用命令行把 foobar2000 拉起来，否则切歌会连带弹出它的主窗口
+        if not find_foobar_window():
+            self._send_json({'ok': False, 'running': False,
+                             'error': 'foobar2000 没在运行，先在面板里点「启动 foobar2000」'})
+            return
         try:
             subprocess.Popen([exe, '/' + cmd], stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)

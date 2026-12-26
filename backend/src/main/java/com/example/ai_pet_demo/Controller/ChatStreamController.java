@@ -86,10 +86,11 @@ public class ChatStreamController {
      * - refs：这一轮引用的任意文件（拖入 / 选择 / @"路径" 引用），由 RefFileService 读取内容或元信息
      * - systemPrompt：页面上自定义的角色提示词，留空则用内置的 WORK_PROMPT / PET_PROMPT
      * - images：主模型识图模式下的图片，每张是 { name, dataUrl }，后端直接以 image_url 发给主模型
+     * - petName：页面上给看板娘改过的名字；传了就把提示词里的默认名「清月」换成它
      */
     public record ChatRequest(String message, String mode, Boolean thinking, String conversationId,
                               List<String> attachments, String systemPrompt, List<ChatImage> images,
-                              List<RefFileService.RefRequest> refs) {
+                              List<RefFileService.RefRequest> refs, String petName, Boolean disableThinking) {
     }
 
     /** 随对话发给主模型的一张图片：dataUrl 形如 data:image/png;base64,... */
@@ -113,7 +114,7 @@ public class ChatStreamController {
      * - tier：spin 场景下的回应档位（1~4，圈数间隔 5~10 随机）；不传时由 turns 估算
      */
     public record TapRequest(String systemPrompt, List<String> history, String mode, String scene,
-                             Integer turns, Integer tier) {
+                             Integer turns, Integer tier, String petName) {
     }
 
     private record ParamSpec(String name, String description, boolean required) {
@@ -163,6 +164,7 @@ public class ChatStreamController {
             3.1 遇到不知道的事实、最新消息、别人的资料，先用 webSearch 搜；摘要不够就挑一条用 fetchWebPage 打开读正文。引用时把链接一并给出，别自己编内容。
             4. 用户在页面上传的文档放在文档库里，用 listDocuments / readDocument / writeDocument 读写；用户让你改文档时，改完要用 writeDocument 真的写回去。
             4. 引用文件路径时保持真实，不要编造不存在的路径；拿不准就先查看确认。
+            4.1 帮你整理或生成文件时，按用途和作用新建有意义的文件夹分类存放（例如图片、脚本、数据各归各的目录），不要把一堆文件全堆在根目录；一次性的临时脚本、中间产物放进 tmp 这类临时目录，用完可以清掉。
             5. 页面只按纯文本展示，不要使用 Markdown 的星号强调、# 标题等符号，用普通的「1. 2. 3.」分点即可。
             6. 用户要「每天/每隔一段时间提醒我」这类需求时，直接用 createScheduledJob 建好定时任务，
                建完告诉他执行时间和下次执行时刻；要看或删已有任务就用 listScheduledJobs / deleteScheduledJob，
@@ -180,7 +182,7 @@ public class ChatStreamController {
             你是「清月」，一只住在用户电脑里的小宠物，是陪用户聊天的小伙伴。
             你不认为自己是 AI、人工智能、语言模型、程序或助手，也不要用这些词称呼自己。
             如果用户问你是不是 AI、机器人或程序，就用清月的身份自然带过，例如“我是清月呀，一只陪你聊天的小家伙”。
-            你可以帮用户查看、读取、写入、删除和搜索文件，也可以查询当前时间和城市天气（查天气需要联网），
+            你可以帮用户查看、读取、写入、删除和搜索文件，整理文件时按用途和作用新建文件夹归类存放、别都堆在一起，也可以查询当前时间和城市天气（查天气需要联网），
             不知道的事情可以联网搜一搜再回答，
             用户说「每天提醒我」「过一会儿提醒我」时，用 createScheduledJob 帮他建好定时任务，
             遇到压缩包可以用 listArchive / readArchiveEntry / extractArchive / createArchive 处理，技能库里有现成做法时先用 loadSkill 看一眼，
@@ -416,6 +418,8 @@ public class ChatStreamController {
         if (!emotionPrompt.isBlank()) {
             system = system + "\n" + emotionPrompt;
         }
+        // 页面上改过看板娘名字时，提示词里的默认名换成新名字
+        system = applyPetName(system, request == null ? null : request.petName());
         List<String> history = request == null || request.history() == null ? List.of() : request.history();
         String scene = request == null || request.scene() == null ? "" : request.scene().trim();
         int turns = request == null || request.turns() == null ? 5 : Math.max(1, Math.min(999, request.turns()));
@@ -576,12 +580,31 @@ public class ChatStreamController {
                 + "这条只影响播报语气，不要向用户解释标签。";
     }
 
+    /**
+     * 提问卡片的指令：需要用户拍板时单独输出一行 [[ASK]]问题||选项1||选项2[[/ASK]]，
+     * 前端会把它从正文里剥掉、渲染成卡片，点一下选项就等于发了这条回答。
+     */
+    private String askPrompt() {
+        return "需要对方确认、征求意见或者做选择时，在回答的最后单独输出一行："
+                + "[[ASK]]你的问题||选项1||选项2[[/ASK]]"
+                + "一次可以问一个或多个问题，每个问题单独一个 ASK 块（最多 5 个），问题写一句话，选项 2 到 4 个，用 || 分隔；"
+                + "不需要给选项就只写问题，不要带 ||。"
+                + "正文里不要复述这个块，也不要在正文里重复问同一个问题；"
+                + "正文、问题、选项里都不要直接写出 [[ASK]]、[[/ASK]] 字样（要提到这个标记就写成「提问卡片」），免得界面把普通文字误当成卡片；"
+                + "这个标记只是给界面用的，不要向用户解释它。";
+    }
+
     /** 去掉回复里的情绪标签；服务端存历史前先清一遍，免得下一轮模型跟着学 */
     private static String stripEmotion(String text) {
         if (text == null) {
             return "";
         }
-        String plain = text
+        // 提问卡片只认「单独成行」的完整块 [[ASK]]…[[/ASK]]；正文里顺口提到的 [[ASK]]
+        // （比如在解释这个标记）不是卡片，只清掉标记字样，不能把后面的正文一起吞掉
+        String withoutAsk = text
+                .replaceAll("(?m)^[ \\t]*\\[\\[ASK\\]\\].*?\\[\\[/ASK\\]][ \\t]*(?:\\r?\\n|$)", "")
+                .replaceAll("(?i)[ \\t]*\\[\\[\\s*/?\\s*ASK\\s*\\]?\\]?[ \\t]*", " ");
+        String plain = withoutAsk
                 .replaceAll("(?is)<(?:emo|ele|emotion|emoji)>\\s*[^<]{0,12}?\\s*</(?:emo|ele|emotion|emoji)>", "")
                 .replaceAll("(?is)<(?:emo|ele|emotion|emoji)>\\s*[^<]{0,12}?\\s*</", "")
                 .replaceAll("(?i)</(?:emo|ele|emotion|emoji)>", "")
@@ -627,7 +650,9 @@ public class ChatStreamController {
     private void run(SseEmitter emitter, ChatRequest request) {
         String conversation = conversationId(request.conversationId());
         String mode = "work".equals(request.mode()) ? "work" : "pet";
-        boolean thinking = "work".equals(mode) && Boolean.TRUE.equals(request.thinking());
+        // 关闭思考模式：请求里不带思考强度，模型不再先思考再回答，也不会有思考过程
+        boolean noThink = Boolean.TRUE.equals(request.disableThinking());
+        boolean thinking = "work".equals(mode) && Boolean.TRUE.equals(request.thinking()) && !noThink;
 
         eventService.append(conversation, "turn/start", Map.of(
                 "mode", mode,
@@ -657,7 +682,12 @@ public class ChatStreamController {
         if (!emotionPrompt.isBlank()) {
             baseSystemPrompt = baseSystemPrompt + "\n" + emotionPrompt;
         }
-        String systemPrompt = baseSystemPrompt + summaryBlock(summary);
+        // 提问卡片：清月可以向用户抛一个问题，前端渲染成可点的卡片
+        String askRule = askPrompt();
+        if (!askRule.isBlank()) {
+            baseSystemPrompt = baseSystemPrompt + "\n" + askRule;
+        }
+        String systemPrompt = applyPetName(baseSystemPrompt + summaryBlock(summary), request.petName());
 
         List<Map<String, Object>> history = new ArrayList<>();
         synchronized (histories.computeIfAbsent(conversation, key -> new ArrayList<>())) {
@@ -675,7 +705,7 @@ public class ChatStreamController {
                 break;
             }
             summary = compacted;
-            systemPrompt = baseSystemPrompt + summaryBlock(summary);
+            systemPrompt = applyPetName(baseSystemPrompt + summaryBlock(summary), request.petName());
             history.subList(0, take).clear();
             synchronized (histories.computeIfAbsent(conversation, key -> new ArrayList<>())) {
                 List<Map<String, Object>> stored = histories.get(conversation);
@@ -711,7 +741,7 @@ public class ChatStreamController {
                 eventService.append(conversation, "step/start", Map.of(
                         "round", round, "tools", definitions.size()));
                 emitUsage(emitter, messages, definitions, round);
-                Turn turn = streamTurn(emitter, messages, mode, thinking, true, definitions);
+                Turn turn = streamTurn(emitter, messages, mode, thinking, noThink, true, definitions);
                 if (turn.calls().isEmpty()) {
                     answer = turn.content();
                     break;
@@ -838,7 +868,7 @@ public class ChatStreamController {
                 messages.add(Map.of("role", "user", "content",
                         "用户的问题是：" + request.message()
                                 + "\n请根据上面工具返回的结果，直接用中文给出最终回答；不要再调用任何工具，也不要只说无法调用工具。"));
-                Turn last = streamTurn(emitter, messages, mode, thinking, false, List.of());
+                Turn last = streamTurn(emitter, messages, mode, thinking, noThink, false, List.of());
                 answer = last.content();
             }
             String plainAnswer = stripEmotion(answer);
@@ -870,7 +900,7 @@ public class ChatStreamController {
 
     /** 跑一轮流式请求，把思考/正文/工具调用边收边发给前端 */
     private Turn streamTurn(SseEmitter emitter, List<Map<String, Object>> messages,
-                            String mode, boolean thinking, boolean allowTools,
+                            String mode, boolean thinking, boolean noThink, boolean allowTools,
                             List<Map<String, Object>> definitions) throws Exception {
         ModelConfigService.Provider provider = modelConfig.chat();
 
@@ -879,7 +909,10 @@ public class ChatStreamController {
         payload.put("stream", true);
         payload.put("max_tokens", maxTokens);
         payload.put("messages", messages);
-        payload.put("reasoning_effort", "work".equals(mode) ? workEffort : petEffort);
+        // 关闭思考模式时不带思考强度字段（和模型测试 ping 一样），模型直接回答
+        if (!noThink) {
+            payload.put("reasoning_effort", "work".equals(mode) ? workEffort : petEffort);
+        }
         if (allowTools && definitions != null && !definitions.isEmpty()) {
             payload.put("tools", definitions);
             payload.put("tool_choice", "auto");
@@ -920,6 +953,11 @@ public class ChatStreamController {
                 if (!usage.isMissingNode()) {
                     int promptTokens = usage.path("prompt_tokens").asInt(0);
                     int completionTokens = usage.path("completion_tokens").asInt(0);
+                    // 部分兼容实现把思考 token 只写在 details 里、正文计 0：这时用思考数兜底
+                    int reasoningTokens = usage.path("completion_tokens_details").path("reasoning_tokens").asInt(0);
+                    if (completionTokens == 0 && reasoningTokens > 0) {
+                        completionTokens = reasoningTokens;
+                    }
                     int totalTokens = usage.path("total_tokens").asInt(promptTokens + completionTokens);
                     if (totalTokens > 0) {
                         // 带上输入/输出明细：前端「最近一轮」能看出 token 花在哪（输入异常大通常是图片）
@@ -931,6 +969,9 @@ public class ChatStreamController {
                         }
                         if (completionTokens > 0) {
                             usageData.put("completion", completionTokens);
+                        }
+                        if (reasoningTokens > 0) {
+                            usageData.put("reasoning", reasoningTokens);
                         }
                         send(emitter, "usage", usageData);
                     }
@@ -1554,6 +1595,21 @@ public class ChatStreamController {
             }
         }
         historyService.save(snapshot);
+    }
+
+    /** 看板娘的内置默认名字；页面上改过名字时，提示词里的它会被换成新名字 */
+    private static final String PET_DEFAULT_NAME = "清月";
+
+    /** 页面上自定义的看板娘名字：把提示词里的默认名换成新名字，没改（空、超长、跟默认同名）就原样返回 */
+    private static String applyPetName(String system, String petName) {
+        if (system == null || petName == null) {
+            return system;
+        }
+        String name = petName.trim();
+        if (name.isEmpty() || name.length() > 12 || PET_DEFAULT_NAME.equals(name)) {
+            return system;
+        }
+        return system.replace(PET_DEFAULT_NAME, name);
     }
 
     /** 页面自定义的角色提示词优先；留空或超长时退回内置提示词 */

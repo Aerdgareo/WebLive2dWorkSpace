@@ -970,7 +970,13 @@
         /* 头像和名字可自定义：悬停提示，名字编辑时虚线下划线 */
         .header-avatar { cursor: pointer; }
         .header-avatar:hover img { filter: brightness(1.06); }
-        #petNameEl { cursor: text; }
+        /* 名字收缩到文字宽度：不然 h1 是块级会把整条顶栏都算成“点在名字上”，顶栏就拖不动了 */
+        #petNameEl {
+            cursor: text;
+            display: inline-block;
+            max-width: 100%;
+            vertical-align: top;
+        }
         #petNameEl[contenteditable="plaintext-only"] {
             outline: none;
             border-bottom: 1px dashed currentColor;
@@ -1084,6 +1090,27 @@
         .switch.disabled {
             opacity: 0.4;
             pointer-events: none;
+        }
+
+        /* 提问方式选择：弹窗式 / 卡片式 / 两种都显示 */
+        .ask-style-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--ink-3);
+            white-space: nowrap;
+        }
+
+        .ask-style-wrap select {
+            font: inherit;
+            font-size: 12px;
+            color: var(--ink-2);
+            background: var(--t-surface);
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            padding: 3px 6px;
+            cursor: pointer;
         }
 
         /* ============ 聊天区 ============ */
@@ -1364,6 +1391,90 @@
         .open-modal-actions { display: flex; align-items: center; gap: 8px; }
         .open-modal-actions a { color: var(--accent); text-decoration: none; font-size: 12px; }
 
+        /* 引用条：输入区上方列出这一轮引用的对话消息，可多条并列 */
+        .quote-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 0 0 8px;
+        }
+        .quote-bar[hidden] { display: none; }
+        .quote-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            max-width: 320px;
+            padding: 2px 8px;
+            border-radius: 8px;
+            background: var(--t-surf-f2f3f7);
+            font-size: 11px;
+            color: var(--ink-3);
+        }
+        .quote-chip b { font-weight: 600; color: var(--ink); }
+        .quote-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .quote-chip button {
+            border: 0;
+            padding: 0 2px;
+            background: transparent;
+            font: inherit;
+            font-size: 13px;
+            line-height: 1;
+            color: var(--ink-3);
+            cursor: pointer;
+        }
+        .quote-chip button:hover { color: var(--accent); }
+        /* 用户气泡顶部回显被引用的原文 */
+        .msg-quote {
+            margin: 0 0 6px;
+            padding: 3px 8px;
+            border-left: 2px solid var(--line);
+            font-size: 11px;
+            line-height: 1.5;
+            color: var(--ink-3);
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        /* 清月向你提问的卡片：点选项就是一条回答 */
+        .msg-ask {
+            margin: 6px 0 0;
+            padding: 8px 10px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: var(--t-surf-f2f3f7);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .msg-ask[hidden] { display: none; }
+        .msg-ask-q { font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+        .msg-ask-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+        .msg-ask-opt {
+            padding: 3px 10px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: transparent;
+            font: inherit;
+            font-size: 12px;
+            color: var(--ink);
+            cursor: pointer;
+        }
+        .msg-ask-opt:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+        .msg-ask-opt:disabled { opacity: .45; cursor: default; }
+        .msg-ask-opt.picked { border-color: var(--accent); color: var(--accent); opacity: 1; }
+        /* 提问卡（内联在清月回答后面）：顶部题号切换 + 选项点选 + 自定义输入 + 提交 */
+        .msg-ask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .msg-ask-label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+        .msg-ask-nav { display: inline-flex; align-items: center; gap: 4px; }
+        .msg-ask-arrow { border: 1px solid var(--line); background: transparent; color: var(--ink-3); border-radius: 6px; width: 20px; height: 20px; line-height: 1; cursor: pointer; font-size: 10px; padding: 0; }
+        .msg-ask-arrow:disabled { opacity: .35; cursor: default; }
+        .msg-ask-pager { font-size: 11.5px; color: var(--ink-3); min-width: 34px; text-align: center; }
+        .msg-ask-opt.selected { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+        .msg-ask-input { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card, #fff); color: var(--ink); font: inherit; font-size: 12.5px; }
+        .msg-ask-input:focus { outline: none; border-color: var(--accent); }
+        .msg-ask-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+        .msg-ask-submit { padding: 4px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; cursor: pointer; }
+        .msg-ask-done { font-size: 11px; color: var(--ink-3); }
+
         .msg-acts {
             display: inline-flex;
             align-items: center;
@@ -1371,6 +1482,8 @@
         }
 
         .msg-acts[hidden] { display: none; }
+
+        .msg-act[hidden] { display: none; }
 
         .msg-act {
             padding: 1px 6px;
@@ -4118,20 +4231,19 @@
         }
         .ctx-reset-btn:hover { color: var(--danger, #d6455f); border-color: var(--danger, #d6455f); }
 
-        /* 左侧栏左下角的 Token 消耗与余额常驻面板（工作对话形态） */
+        /* 嵌在左侧栏底部的 Token 消耗与余额面板（在主窗口内部，随侧栏宽度自适应） */
         .token-panel {
-            position: fixed;
-            left: 14px;
-            bottom: 16px;
-            z-index: 45;
-            width: 170px;
-            padding: 10px 12px 8px;
+            flex: 0 0 auto;
+            position: relative;
+            margin: 0 8px 10px;
+            padding: 10px 10px 8px;
             border-radius: 12px;
             background: var(--t-surf-f2f3f7);
             border: 1px solid var(--line);
-            box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
-            opacity: .96;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+            min-width: 0;
         }
+        .token-panel[hidden] { display: none; }
         .token-panel .context-pop-title { margin-bottom: 7px; font-size: 11.5px; }
         .ctx-reset-btn { white-space: nowrap; padding: 1px 6px; font-size: 9.5px; }
         .token-panel .ctx-stat-row { font-size: 11px; }
@@ -6180,7 +6292,7 @@
 
     <main class="app">
         <header class="app-header">
-            <div class="header-avatar" id="headerAvatar" title="点击更换头像">
+            <div class="header-avatar" id="headerAvatar" title="点击更换头像（右键恢复默认）">
                 <img src="qingyue.jpg" alt="清月的头像">
                 <span class="online-dot" aria-hidden="true"></span>
             </div>
@@ -6243,6 +6355,7 @@
                 <button class="tab active" type="button" data-mode="work">工作对话</button>
                 <button class="tab" type="button" data-mode="pet">日常闲聊</button>
             </div>
+
             <label class="switch" title="逐字输出；关闭后等整段回答生成完再一次性显示">
                 <input type="checkbox" id="streamToggle" checked>
                 <span>流式输出</span>
@@ -6250,6 +6363,10 @@
             <label class="switch" id="thinkSwitch" title="工作对话中显示模型的思考过程和工具调用">
                 <input type="checkbox" id="thinkToggle" checked>
                 <span>思考过程</span>
+            </label>
+            <label class="switch" id="noThinkSwitch" title="关闭模型的思考模式：不再思考，回复更快、更省 token。只影响之后新发的消息">
+                <input type="checkbox" id="noThinkToggle">
+                <span>关闭思考</span>
             </label>
             <label class="switch" id="workVoiceSwitch" title="工作对话的回复也朗读出来（默认关；视频/音乐播放时朗读自动暂停）">
                 <input type="checkbox" id="workVoiceToggle">
@@ -6293,6 +6410,18 @@
                     </div>
                     <div class="file-tree" id="fileTree"></div>
                 </div>
+                <!-- Token 消耗与余额面板：直接嵌在左侧栏底部，随主窗口一起收放，不再浮在窗口外 -->
+                <div class="token-panel" id="tokenPanel" hidden>
+                    <div class="context-pop-title">Token 消耗与余额<button type="button" class="ctx-reset-btn" id="ctxTokenReset" title="清零本地统计（不影响接口余额）">清零</button></div>
+                    <div class="ctx-stat-row"><span>累计消耗</span><b id="ctxTokenGlobal">0</b><i>全部对话</i></div>
+                    <div class="ctx-stat-row"><span>当前对话</span><b id="ctxTokenConv">0</b><i id="ctxTokenConvName"></i></div>
+                    <div class="ctx-stat-row" id="ctxLastRound" hidden><span>最近一轮</span><b id="ctxLastRoundText">—</b><i id="ctxLastRoundNote"></i></div>
+                    <div class="ctx-stat-row ctx-balance-row">
+                        <span>接口余额</span><b id="ctxBalance">—</b>
+                        <button type="button" class="ctx-balance-refresh" id="ctxBalanceRefresh" title="重新查询余额">刷新</button>
+                    </div>
+                    <p class="ctx-balance-tip" id="ctxBalanceTip">打开时自动查询一次（DeepSeek 风格接口支持，其它接口可能不支持）</p>
+                </div>
             </aside>
 
             <div class="chat-splitter" id="chatSplitter" role="separator" aria-orientation="vertical"
@@ -6333,6 +6462,7 @@
                     <div class="queue-list" id="queueChips"></div>
                 </div>
                 <div class="image-list" id="imageList" hidden></div>
+                <div class="quote-bar" id="quoteBar" hidden></div>
                 <div class="composer-box">
                 <button class="attach-btn" id="imageBtn" type="button" title="上传图片识别" aria-label="上传图片识别">
                     <svg aria-hidden="true"><use href="#icon-image"/></svg>
@@ -6392,18 +6522,6 @@
         </svg>
         <span id="balanceChipText">—</span>
     </button>
-    <!-- 左侧栏左下角的 Token 消耗与余额面板：整个模块常驻这里，不再挤在右下角弹窗里 -->
-    <div class="token-panel" id="tokenPanel" hidden>
-        <div class="context-pop-title">Token 消耗与余额<button type="button" class="ctx-reset-btn" id="ctxTokenReset" title="清零本地统计（不影响接口余额）">清零</button></div>
-        <div class="ctx-stat-row"><span>累计消耗</span><b id="ctxTokenGlobal">0</b><i>全部对话</i></div>
-        <div class="ctx-stat-row"><span>当前对话</span><b id="ctxTokenConv">0</b><i id="ctxTokenConvName"></i></div>
-        <div class="ctx-stat-row" id="ctxLastRound" hidden><span>最近一轮</span><b id="ctxLastRoundText">—</b><i id="ctxLastRoundNote"></i></div>
-        <div class="ctx-stat-row ctx-balance-row">
-            <span>接口余额</span><b id="ctxBalance">—</b>
-            <button type="button" class="ctx-balance-refresh" id="ctxBalanceRefresh" title="重新查询余额">刷新</button>
-        </div>
-        <p class="ctx-balance-tip" id="ctxBalanceTip">打开时自动查询一次（DeepSeek 风格接口支持，其它接口可能不支持）</p>
-    </div>
     <div class="context-popover" id="contextPopover" hidden>
         <div class="context-pop-title">修改上下文上限（K token）</div>
         <div class="context-pop-row">
@@ -7076,6 +7194,7 @@
         </div>
     </div>
 
+
     <!-- 工作区文件：预览 / 编辑 / 删除 -->
     <div class="modal" id="fileModal" hidden>
         <div class="modal-card editor-card">
@@ -7343,6 +7462,11 @@
             img.src = petAvatar();
             img.alt = name + "的头像";
         });
+        // 已经渲染出来的消息头像也跟着换，不用刷新页面
+        document.querySelectorAll(".avatar img").forEach(img => {
+            img.src = petAvatar();
+            img.alt = name;
+        });
         personaReplaceName(document.body);
         personaLastSource = name;
     }
@@ -7396,11 +7520,22 @@
                 if (typeof showTaskToast === "function") showTaskToast("头像换好了");
             } catch (e) { /* 图片坏了就当没点过 */ }
         });
+        // 右键头像恢复默认，换错了能退回来
+        headerAvatarEl.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            if (!PERSONA.avatar) return;
+            PERSONA.avatar = "";
+            savePersona();
+            applyPersona();
+            if (typeof showTaskToast === "function") showTaskToast("头像恢复默认了");
+        });
     }
     if (petNameEl) {
         let nameBeforeEdit = petNameEl.textContent || "";
-        petNameEl.addEventListener("click", () => {
+        petNameEl.addEventListener("click", event => {
             if (petNameEl.isContentEditable) return;
+            // 名字旁边被 h1 撑出来的空白区不进入编辑，点那里当顶栏空白用
+            if (!pointInPetNameText(petNameEl, event.clientX, event.clientY)) return;
             nameBeforeEdit = petNameEl.textContent || "";
             try {
                 petNameEl.contentEditable = "plaintext-only";
@@ -7514,6 +7649,7 @@
     const streamToggle = document.getElementById('streamToggle');
     const thinkToggle = document.getElementById('thinkToggle');
     const thinkSwitch = document.getElementById('thinkSwitch');
+    const noThinkToggle = document.getElementById('noThinkToggle');
     const petForm = document.getElementById('petForm');
     const petInput = document.getElementById('petInput');
     const petSendBtn = petForm.querySelector('button[type="submit"]');
@@ -7738,10 +7874,14 @@
         mode: EMBED_PET ? 'pet' : 'work',
         stream: true,
         thinking: true,
+        /** 关闭模型的思考模式：true 时请求不带思考强度，模型不再先思考再回答 */
+        noThink: false,
         /** 看板娘回复后要不要读出来（输入框旁的麦克风不受这个开关影响） */
         speak: true,
         /** 工作对话要不要也朗读出来（默认关，顶栏「语音朗读」开关） */
         workVoice: false,
+        /** 清月提问的展示方式：popup 弹窗式（默认）/ card 卡片式 / both 两种都显示 */
+        askStyle: 'popup',
         /**
          * 每个模式下的多条对话：{ id, title, createdAt, messages }
          * 左侧列表切的就是这里；conversations[mode] 里始终至少有一条
@@ -7753,6 +7893,8 @@
         attachments: [],
         /** 这一轮引用的任意文件（拖入 / 选择 / @"路径"）：{ id, name, path, type, kind, size, seq } */
         refs: [],
+        /** 这一轮引用的对话消息：{ id, convId, role, text, time }，可以同时引用多条 */
+        quotes: [],
         /** 图片、文档、引用文件共用的添加顺序号，决定角标序号和发送顺序 */
         attachSeq: 0,
         /** 这一轮要带上的图片：{ id, name, url, status, description, message, seq } */
@@ -7794,26 +7936,37 @@
             if (saved.mode === 'pet' || saved.mode === 'work') state.mode = EMBED_PET ? 'pet' : saved.mode;
             if (typeof saved.stream === 'boolean') state.stream = saved.stream;
             if (typeof saved.thinking === 'boolean') state.thinking = saved.thinking;
+            if (typeof saved.noThink === 'boolean') state.noThink = saved.noThink;
             if (typeof saved.speak === 'boolean') state.speak = saved.speak;
             if (typeof saved.workVoice === 'boolean') state.workVoice = saved.workVoice;
+            if (ASK_STYLES.includes(saved.askStyle)) state.askStyle = saved.askStyle;
         } catch (e) {
             // 配置损坏时用默认值
         }
         streamToggle.checked = state.stream;
         thinkToggle.checked = state.thinking;
+        noThinkToggle.checked = state.noThink;
         menuStream.checked = state.stream;
         menuSpeak.checked = state.speak;
         const workVoiceToggle = document.getElementById('workVoiceToggle');
         if (workVoiceToggle) workVoiceToggle.checked = state.workVoice;
+        syncAskStyleSelect();
+    }
+
+    function syncAskStyleSelect() {
+        const sel = document.getElementById('askStyleSelect');
+        if (sel) sel.value = askStyle();
     }
 
     function syncToggles() {
         streamToggle.checked = state.stream;
         thinkToggle.checked = state.thinking;
+        noThinkToggle.checked = state.noThink;
         menuStream.checked = state.stream;
         menuSpeak.checked = state.speak;
         const workVoiceToggle = document.getElementById('workVoiceToggle');
         if (workVoiceToggle) workVoiceToggle.checked = state.workVoice;
+        syncAskStyleSelect();
     }
 
     function saveSettings() {
@@ -7821,8 +7974,10 @@
             mode: state.mode,
             stream: state.stream,
             thinking: state.thinking,
+            noThink: state.noThink,
             speak: state.speak,
-            workVoice: state.workVoice
+            workVoice: state.workVoice,
+            askStyle: askStyle()
         }));
     }
 
@@ -7969,7 +8124,30 @@
                                     : [],
                                 refs: Array.isArray(msg.refs)
                                     ? msg.refs.filter(item => item && item.name).map(item => ({ name: item.name, kind: item.kind || 'binary', path: item.path || '' }))
-                                    : []
+                                    : [],
+                                quotes: Array.isArray(msg.quotes)
+                                    ? msg.quotes.filter(q => q && typeof q.text === 'string' && q.text.trim())
+                                        .map(q => ({ role: q.role === 'ai' ? 'ai' : 'user', text: q.text }))
+                                    : [],
+                                // 清月在页面上打开的文件/生成图：只存元信息，地址加载时按 API_BASE 重建，刷新后卡片和缩略图还在
+                                opened: Array.isArray(msg.opened)
+                                    ? msg.opened.filter(item => item && typeof item.path === 'string' && item.path)
+                                        .map(item => ({
+                                            path: item.path,
+                                            name: typeof item.name === 'string' ? item.name : '',
+                                            kind: typeof item.kind === 'string' ? item.kind : 'text',
+                                            size: Number(item.size) || 0,
+                                            title: typeof item.title === 'string' ? item.title : '',
+                                            url: typeof item.url === 'string' ? String(item.url).split(API_BASE).join('') : ''
+                                        }))
+                                    : [],
+                                asks: (Array.isArray(msg.asks) ? msg.asks : (msg.ask && msg.ask.question ? [msg.ask] : []))
+                                    .filter(a => a && typeof a.question === 'string' && a.question)
+                                    .map(a => ({
+                                        question: a.question,
+                                        options: Array.isArray(a.options) ? a.options.filter(o => typeof o === 'string' && o.trim()) : [],
+                                        picked: typeof a.picked === 'string' ? a.picked : ''
+                                    }))
                             }))
                     }))
                 };
@@ -7985,9 +8163,10 @@
             .filter(item => item && (item.role === 'user' || item.role === 'ai'))
             .filter(item => typeof item.text === 'string' && item.text.trim() !== '')
             .map(item => ({
+                id: typeof item.id === 'string' ? item.id : '',
                 role: item.role,
                 mode,
-                text: item.text,
+                text: item.role === 'ai' ? cleanLegacyAiText(item.text) : item.text,
                 time: item.time || '',
                 reasoning: item.reasoning || '',
                 tools: Array.isArray(item.tools) ? item.tools : [],
@@ -8007,6 +8186,44 @@
                             path: typeof ref.path === 'string' ? ref.path : ''
                         }))
                     : [],
+                quotes: Array.isArray(item.quotes)
+                    ? item.quotes.filter(quote => quote && typeof quote.text === 'string' && quote.text.trim())
+                        .map(quote => ({
+                            id: typeof quote.id === 'string' ? quote.id : '',
+                            role: quote.role === 'ai' ? 'ai' : 'user',
+                            text: quote.text,
+                            time: typeof quote.time === 'string' ? quote.time : ''
+                        }))
+                    : [],
+                asks: (Array.isArray(item.asks) ? item.asks : (item.ask && item.ask.question ? [item.ask] : []))
+                    .filter(a => a && typeof a.question === 'string' && a.question)
+                    .map(a => ({
+                        question: cleanAskField(a.question),
+                        options: Array.isArray(a.options)
+                            ? a.options.map(o => (typeof o === 'string' ? cleanAskField(o) : '')).filter(Boolean)
+                            : [],
+                        picked: typeof a.picked === 'string' ? cleanAskField(a.picked) : '',
+                        selected: typeof a.selected === 'string' ? cleanAskField(a.selected) : '',
+                        answer: typeof a.answer === 'string' ? a.answer : ''
+                    }))
+                    .filter(a => a.question),
+                // 清月打开过的文件/生成图：按 API_BASE 重建可访问地址，刷新后卡片和缩略图恢复显示
+                opened: (Array.isArray(item.opened) ? item.opened : [])
+                    .filter(entry => entry && typeof entry.path === 'string' && entry.path)
+                    .map(entry => {
+                        const rawUrl = typeof entry.url === 'string' ? entry.url : '';
+                        const url = rawUrl.startsWith('http') || rawUrl.startsWith(API_BASE)
+                            ? rawUrl
+                            : API_BASE + (rawUrl || '/ai/open?path=' + encodeURIComponent(entry.path));
+                        return {
+                            path: entry.path,
+                            name: typeof entry.name === 'string' ? entry.name : '',
+                            kind: typeof entry.kind === 'string' ? entry.kind : 'text',
+                            size: Number(entry.size) || 0,
+                            title: typeof entry.title === 'string' ? entry.title : '',
+                            url
+                        };
+                    }),
                 buffer: '',
                 pending: false,
                 done: true,
@@ -9428,11 +9645,61 @@
         modelMenu.hidden = false;
     }
 
+    /* ---------------- 文件浏览器通用：后退 / 前进历史 ---------------- */
+
+    /** 给某个目录浏览器维护「后退 / 前进」两个栈，行为对齐 Windows 资源管理器：
+     *  进新目录时记录来路并清空前进栈；后退/前进互相倒栈。 */
+    function makeDirHistory() {
+        const back = [];
+        const forward = [];
+        return {
+            peek(mode) {
+                if (mode === 'back') return back.length ? back[back.length - 1] : null;
+                if (mode === 'forward') return forward.length ? forward[forward.length - 1] : null;
+                return undefined;
+            },
+            commit(current, mode) {
+                if (mode === 'back' && back.length) { forward.push(current); back.pop(); }
+                else if (mode === 'forward' && forward.length) { back.push(current); forward.pop(); }
+                else if (mode !== 'back' && mode !== 'forward' && current) { back.push(current); forward.length = 0; }
+            },
+            reset() { back.length = 0; forward.length = 0; },
+            canBack() { return back.length > 0; },
+            canForward() { return forward.length > 0; }
+        };
+    }
+
+    /** 在列表顶部画一行「后退 / 前进」按钮（栈空时置灰）；点按钮的回调交给调用方 */
+    function renderDirNav(container, nav, onBack, onForward) {
+        const row = document.createElement('div');
+        row.className = 'dir-nav';
+        row.style.cssText = 'display:flex;gap:6px;margin:2px 0 6px;';
+        const makeBtn = (label, icon, disabled, handler) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'watch-btn dir-nav-btn';
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+            btn.disabled = !!disabled;
+            if (disabled) btn.style.opacity = '0.4';
+            btn.innerHTML = '<svg width="15" height="15" aria-hidden="true" style="vertical-align:middle">'
+                + '<use href="#' + icon + '"/></svg>';
+            btn.addEventListener('click', handler);
+            return btn;
+        };
+        row.append(
+            makeBtn('后退', 'icon-prev', !nav.canBack(), onBack),
+            makeBtn('前进', 'icon-next', !nav.canForward(), onForward)
+        );
+        container.append(row);
+    }
+
     /* ---------------- 工作区选择 ---------------- */
 
     /** 弹窗里正在浏览的目录 / 已经保存的工作区 */
     let wsDir = '';
     let wsSaved = '';
+    const wsNav = makeDirHistory();
 
     async function openWorkspace(open) {
         workspaceModal.hidden = !open;
@@ -9453,13 +9720,20 @@
         }
     }
 
-    /** 打开某个目录，列出它的子文件夹 */
-    async function browseWorkspace(dir) {
-        const query = dir ? '?path=' + encodeURIComponent(dir) : '';
+    /** 打开某个目录，列出它的子文件夹（navMode: 'new' | 'back' | 'forward'） */
+    async function browseWorkspace(dir, navMode) {
+        const mode = navMode === 'back' || navMode === 'forward' ? navMode : 'new';
+        let target = dir || '';
+        if (mode === 'back') { target = wsNav.peek('back'); if (target == null) return; }
+        else if (mode === 'forward') { target = wsNav.peek('forward'); if (target == null) return; }
+        const query = target ? '?path=' + encodeURIComponent(target) : '';
         const res = await fetch(WORKSPACE_URL + '/browse' + query, { credentials: 'include' });
         if (!res.ok) throw new Error(await errorText(res));
         const data = await res.json();
+        const before = wsDir;
         wsDir = data.path || '';
+        if (mode === 'back' || mode === 'forward') wsNav.commit(before, mode);
+        else if (before && before !== wsDir) wsNav.commit(before, 'new');
         renderWorkspace(data);
         wsTip.textContent = samePath(wsDir, wsSaved)
             ? '这里就是当前工作区'
@@ -9493,6 +9767,9 @@
     function renderWorkspace(data) {
         wsPath.textContent = wsDir;
         wsList.textContent = '';
+        renderDirNav(wsList, wsNav,
+            () => { browseWorkspace(null, 'back').catch(err => { wsTip.textContent = '打开失败：' + err.message; }); },
+            () => { browseWorkspace(null, 'forward').catch(err => { wsTip.textContent = '打开失败：' + err.message; }); });
 
         if (data.parent) {
             wsList.append(wsEntry('上级目录', data.parent, 'icon-up'));
@@ -11572,8 +11849,12 @@
     }
 
     function updateUnfinishedActions(userMsg) {
-        const actions = userMsg && userMsg.el && userMsg.el.actions;
-        if (actions) actions.hidden = !pendingReplyOf(userMsg);
+        const el = userMsg && userMsg.el;
+        if (!el || !el.actions) return;
+        const pending = Boolean(pendingReplyOf(userMsg));
+        // 「编辑 / 撤回」只在回答还没结束时显示；「引用」常驻，随时可以引用用户自己说过的话
+        (el.pendingActs || []).forEach(btn => { btn.hidden = !pending; });
+        el.actions.hidden = false;
     }
 
     /** 回答状态变化后，顺手刷新前面那条用户消息上的「编辑 / 撤回」是否还该显示 */
@@ -11621,6 +11902,7 @@
         if (mode === 'work') {
             const files = payload && Array.isArray(payload.files) ? payload.files : [];
             const refs = payload && Array.isArray(payload.refs) ? payload.refs : [];
+            const quotes = payload && Array.isArray(payload.quotes) ? payload.quotes : [];
             const images = payload && Array.isArray(payload.images) ? payload.images : [];
             state.attachments = state.attachments || [];
             for (const file of files) {
@@ -11639,6 +11921,19 @@
                     seq: nextAttachSeq()
                 }));
             }
+            state.quotes = quotes
+                .filter(q => q && typeof q.text === 'string' && q.text.trim())
+                .map(q => ({
+                    // 优先沿用存档里的 id：这样消息上的「取消引用」按钮还能和引用条对上号
+                    id: (typeof q.id === 'string' && q.id)
+                        ? q.id
+                        : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    convId: '',
+                    role: q.role === 'ai' ? 'ai' : 'user',
+                    text: q.text,
+                    time: typeof q.time === 'string' ? q.time : ''
+                }));
+            renderQuoteBar();
             renderAttachList();
             replaceInputText(prompt);
             syncComposer();
@@ -11747,6 +12042,8 @@
         // AI 回复下方：清月用 openFile 打开给用户看的文件卡片
         let opened = null;
         let imgProg = null;
+        let ask = null;
+        let pendingActs = null;
         if (msg.role === "ai") {
             opened = document.createElement('div');
             opened.className = 'msg-opened';
@@ -11757,6 +12054,11 @@
             imgProg.className = 'img-progress';
             imgProg.hidden = true;
             wrap.appendChild(imgProg);
+            // 清月向你提问的卡片：点选项直接回一条，或者自己在输入框里答
+            ask = document.createElement('div');
+            ask.className = 'msg-ask';
+            ask.hidden = true;
+            wrap.appendChild(ask);
         }
 
         if (msg.role !== "system") {
@@ -11780,7 +12082,12 @@
                 withdrawBtn.textContent = '撤回';
                 withdrawBtn.title = '撤回这条消息和还没生成的回答';
                 withdrawBtn.addEventListener('click', () => withdrawPendingMessage(msg));
-                actions.append(editBtn, withdrawBtn);
+                // 「编辑 / 撤回」只在回答还没结束时出现；「引用」是常驻按钮
+                editBtn.hidden = true;
+                withdrawBtn.hidden = true;
+                pendingActs = [editBtn, withdrawBtn];
+                actions.hidden = false;
+                actions.append(editBtn, withdrawBtn, quoteButtonFor(msg));
                 const foot = document.createElement('div');
                 foot.className = 'msg-foot';
                 foot.append(actions, time);
@@ -11796,7 +12103,7 @@
                 copyBtn.textContent = '复制';
                 copyBtn.title = '复制这条回复的内容';
                 copyBtn.addEventListener('click', () => copyMessageText(msg, copyBtn));
-                actions.appendChild(copyBtn);
+                actions.append(copyBtn, quoteButtonFor(msg));
                 const foot = document.createElement('div');
                 foot.className = 'msg-foot';
                 foot.append(actions, time);
@@ -11823,7 +12130,7 @@
         el.appendChild(wrap);
         chatBox.appendChild(el);
 
-        msg.el = { root: el, bubble, think, thinkBody, thinkState, extra, actions, opened, imgProg };
+        msg.el = { root: el, bubble, think, thinkBody, thinkState, extra, actions, pendingActs, opened, imgProg, ask };
         paintMessage(msg);
         scrollToBottom(true);
         scheduleChatRailRefresh();
@@ -11932,6 +12239,276 @@
         }, 1600);
     }
 
+    /* ---------------- 引用对话：可以同时引用多条，发出去时只带被引用的那句文字 ---------------- */
+
+    const MAX_QUOTES = 5;
+
+    function quoteIdOf(msg) {
+        if (!msg.quoteId) {
+            msg.quoteId = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        }
+        return msg.quoteId;
+    }
+
+    /** 消息底部那个「引用 / 取消引用」按钮，用户和清月的消息共用 */
+    function quoteButtonFor(msg) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'msg-act msg-quote-btn';
+        btn.textContent = '引用';
+        btn.title = '引用这条消息，和下一句话一起发给清月';
+        btn.dataset.quoteId = quoteIdOf(msg);
+        btn.addEventListener('click', () => toggleQuote(msg));
+        return btn;
+    }
+
+    function toggleQuote(msg) {
+        const text = plainText(msg.text || '').trim();
+        if (!text) {
+            addSystemMessage('这条消息没有可以引用的文字');
+            return;
+        }
+        const id = quoteIdOf(msg);
+        const at = (state.quotes || []).findIndex(q => q.id === id);
+        if (at >= 0) {
+            state.quotes.splice(at, 1);
+        } else {
+            if (state.quotes.length >= MAX_QUOTES) {
+                addSystemMessage('一次最多引用 ' + MAX_QUOTES + ' 条消息，先取消几条再选');
+                return;
+            }
+            state.quotes.push({
+                id,
+                convId: msg.conversationId || msg.mode || '',
+                role: msg.role === 'ai' ? 'ai' : 'user',
+                text,
+                time: msg.time || ''
+            });
+        }
+        renderQuoteBar();
+        refreshQuoteButtons();
+        syncComposer();
+    }
+
+    function removeQuoteById(id) {
+        const at = (state.quotes || []).findIndex(q => q.id === id);
+        if (at < 0) return;
+        state.quotes.splice(at, 1);
+        renderQuoteBar();
+        refreshQuoteButtons();
+        syncComposer();
+    }
+
+    /** 输入区上方的引用条：每条一个可删的小卡片，全文放 title 里 */
+    function renderQuoteBar() {
+        const bar = document.getElementById('quoteBar');
+        if (!bar) return;
+        const quotes = state.quotes || [];
+        bar.textContent = '';
+        if (!quotes.length) {
+            bar.hidden = true;
+            return;
+        }
+        for (const q of quotes) {
+            const chip = document.createElement('span');
+            chip.className = 'quote-chip';
+            const who = document.createElement('b');
+            who.textContent = q.role === 'ai' ? '清月' : '我';
+            const body = document.createElement('span');
+            const flat = String(q.text || '').replace(/\s+/g, ' ');
+            body.textContent = flat.length > 40 ? flat.slice(0, 40) + '…' : flat;
+            chip.title = who.textContent + '：' + q.text;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.textContent = '×';
+            del.title = '不引用这条了';
+            del.addEventListener('click', () => removeQuoteById(q.id));
+            chip.append(who, body, del);
+            bar.appendChild(chip);
+        }
+        bar.hidden = false;
+    }
+
+    /** 让消息底部的「引用」按钮和输入区的引用条保持同步 */
+    function refreshQuoteButtons() {
+        const ids = new Set((state.quotes || []).map(q => q.id));
+        document.querySelectorAll('.msg-quote-btn').forEach(btn => {
+            const on = ids.has(btn.dataset.quoteId);
+            btn.textContent = on ? '取消引用' : '引用';
+            btn.title = on ? '不再引用这条消息' : '引用这条消息，和下一句话一起发给清月';
+        });
+    }
+
+    /* ---------------- 清月向你提问：[[ASK]]问题||选项||选项[[/ASK]] 渲染成卡片 ---------------- */
+
+    /** 可选的提问展示方式：弹窗式 / 卡片式 / 两种都显示 */
+    const ASK_STYLES = ['popup', 'card', 'both'];
+
+    function askStyle() {
+        return ASK_STYLES.includes(state.askStyle) ? state.askStyle : 'popup';
+    }
+
+    /** 弹窗式下，气泡里的卡片只在答过之后留作记录；卡片式/两种都显示时一开始就展示 */
+    function askCardVisible(ask) {
+        const style = askStyle();
+        if (style === 'card' || style === 'both') return true;
+        return Boolean(ask && ask.picked);
+    }
+
+    /** 改了提问方式后，把所有会话里已有的提问卡片重新画一遍 */
+    function repaintAllAsks() {
+        for (const mode of ['work', 'pet']) {
+            for (const conv of (state.conversations[mode] || [])) {
+                for (const m of (conv.messages || [])) {
+                    if (m && (m.asks || m.ask)) paintMessageAsk(m);
+                }
+            }
+        }
+    }
+
+    /** 把消息上的提问统一成数组（兼容旧的单条 msg.ask） */
+    function normalizeAsks(msg) {
+        if (Array.isArray(msg.asks) && msg.asks.length) return msg.asks;
+        if (msg.ask && msg.ask.question) {
+            msg.asks = [{
+                question: msg.ask.question,
+                options: Array.isArray(msg.ask.options) ? msg.ask.options : [],
+                picked: msg.ask.picked || '', selected: '', answer: ''
+            }];
+            return msg.asks;
+        }
+        return [];
+    }
+
+    /** 每题当前有效的回答：优先已选选项，其次自定义输入 */
+    function askAnswerOf(a) {
+        if (a.selected && Array.isArray(a.options) && a.options.indexOf(a.selected) >= 0) return a.selected;
+        return (a.answer || '').trim();
+    }
+
+    /** 渲染对话后面内联的提问卡片：选项点选（不即时提交）+ 提交 + 多题 1/N 翻页 */
+    function paintMessageAsk(msg) {
+        const el = msg && msg.el;
+        const box = el && el.ask;
+        if (!box) return;
+        const asks = normalizeAsks(msg);
+        const ready = asks.length && !msg.pending && !msg.cancelled;
+        if (!ready) {
+            box.hidden = true;
+            box.dataset.key = '';
+            box.textContent = '';
+            return;
+        }
+        const idx = Math.min(Math.max(0, msg.askIdx || 0), asks.length - 1);
+        const sig = idx + '#' + JSON.stringify(asks.map(a => [a.question, a.options, a.selected, a.answer, a.picked]));
+        if (box.dataset.key === sig) { box.hidden = false; return; }
+        box.dataset.key = sig;
+        box.textContent = '';
+
+        // 顶部：❓提问 + （多题时）题号与上下切换
+        const head = document.createElement('div');
+        head.className = 'msg-ask-head';
+        const label = document.createElement('span');
+        label.className = 'msg-ask-label';
+        label.textContent = '提问';
+        head.appendChild(label);
+        if (asks.length > 1) {
+            const nav = document.createElement('span');
+            nav.className = 'msg-ask-nav';
+            const up = document.createElement('button');
+            up.type = 'button'; up.className = 'msg-ask-arrow'; up.textContent = '▲'; up.title = '上一题';
+            up.disabled = idx <= 0;
+            up.addEventListener('click', () => { msg.askIdx = idx - 1; paintMessageAsk(msg); });
+            const pager = document.createElement('span');
+            pager.className = 'msg-ask-pager';
+            pager.textContent = (idx + 1) + ' / ' + asks.length;
+            const down = document.createElement('button');
+            down.type = 'button'; down.className = 'msg-ask-arrow'; down.textContent = '▼'; down.title = '下一题';
+            down.disabled = idx >= asks.length - 1;
+            down.addEventListener('click', () => { msg.askIdx = idx + 1; paintMessageAsk(msg); });
+            nav.append(up, pager, down);
+            head.appendChild(nav);
+        }
+        box.appendChild(head);
+
+        const ask = asks[idx];
+        const title = document.createElement('div');
+        title.className = 'msg-ask-q';
+        title.textContent = (asks.length > 1 ? (idx + 1) + '. ' : '') + ask.question;
+        box.appendChild(title);
+
+        if (ask.picked) {
+            const done = document.createElement('div');
+            done.className = 'msg-ask-done';
+            done.textContent = '已回答：' + ask.picked;
+            box.appendChild(done);
+            box.hidden = false;
+            return;
+        }
+
+        const options = Array.isArray(ask.options) ? ask.options : [];
+        if (options.length) {
+            const row = document.createElement('div');
+            row.className = 'msg-ask-opts';
+            for (const option of options) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'msg-ask-opt' + (ask.selected === option ? ' selected' : '');
+                btn.textContent = option;
+                btn.addEventListener('click', () => {
+                    // 点选只是选中/取消选中，不立即提交
+                    ask.selected = ask.selected === option ? '' : option;
+                    if (ask.selected) ask.answer = '';
+                    msg.askIdx = idx;
+                    paintMessageAsk(msg);
+                });
+                row.appendChild(btn);
+            }
+            box.appendChild(row);
+        }
+
+        // 自定义输入（可代替选项）
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'msg-ask-input';
+        input.placeholder = '或自己输入回答…';
+        input.value = ask.answer || '';
+        input.addEventListener('input', () => { ask.answer = input.value; });
+        box.appendChild(input);
+
+        const foot = document.createElement('div');
+        foot.className = 'msg-ask-foot';
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'msg-ask-submit';
+        submit.textContent = asks.length > 1 ? '提交（' + (idx + 1) + '/' + asks.length + '）' : '提交';
+        submit.addEventListener('click', () => submitAsks(msg));
+        foot.appendChild(submit);
+        box.appendChild(foot);
+        box.hidden = false;
+    }
+
+    /** 提交：所有题都要有答案，合并成一条回答发出去；缺的题切过去并提示 */
+    function submitAsks(msg) {
+        const asks = normalizeAsks(msg);
+        if (!asks.length) return;
+        for (let i = 0; i < asks.length; i++) {
+            if (!askAnswerOf(asks[i])) {
+                msg.askIdx = i;
+                paintMessageAsk(msg);
+                addSystemMessage('第 ' + (i + 1) + ' 题还没选或填写');
+                return;
+            }
+        }
+        const answers = asks.map(a => askAnswerOf(a));
+        const combined = asks.length === 1 ? answers[0] : answers.map((ans, i) => (i + 1) + '. ' + ans).join('；');
+        asks.forEach((a, i) => { a.picked = answers[i]; a.selected = ''; a.answer = ''; });
+        paintMessageAsk(msg);
+        saveChats();
+        sendMessage(combined);
+    }
+
+
     function paintMessage(msg) {
         const el = msg.el;
         if (!el) return;
@@ -12008,6 +12585,7 @@
         if (msg.role === "ai") {
             updateAiCopyButton(msg);
             paintMessageOpened(msg);
+            paintMessageAsk(msg);
             renderPetBubble(msg);
         }
     }
@@ -12218,6 +12796,7 @@
         const images = Array.isArray(msg.images) ? msg.images.filter(img => img && img.thumb) : [];
         const files = Array.isArray(msg.files) ? msg.files.filter(item => item && item.name) : [];
         const refs = Array.isArray(msg.refs) ? msg.refs.filter(item => item && item.name) : [];
+        const quotes = Array.isArray(msg.quotes) ? msg.quotes.filter(q => q && typeof q.text === 'string' && q.text.trim()) : [];
         const docs = files.concat(refs);
         const groups = [];
         if (images.length) groups.push({ key: 'images', icon: 'image', label: '已读取 ' + images.length + ' 张图片', items: images });
@@ -12225,10 +12804,17 @@
 
         // 文字层每次重绘都会刷新气泡，用 key 判断附件是否已经是同一批，避免重复重建
         const signature = images.map(img => (img.name || '') + ':' + img.thumb.length).join('|')
-            + '#' + docs.map(item => (item.kind || 'doc') + ':' + item.name + ':' + (item.path || '')).join('|');
+            + '#' + docs.map(item => (item.kind || 'doc') + ':' + item.name + ':' + (item.path || '')).join('|')
+            + '@' + quotes.map(q => (q.role || '') + ':' + String(q.text || '').length).join('|');
         if (box.dataset.key === signature) return;
         box.dataset.key = signature;
         box.textContent = '';
+        for (const quote of quotes) {
+            const line = document.createElement('div');
+            line.className = 'msg-quote';
+            line.textContent = (quote.role === 'ai' ? '清月：' : '我：') + quote.text;
+            box.appendChild(line);
+        }
         if (!groups.length) return;
 
         const collapsed = msg.mediaCollapsed || {};
@@ -14150,9 +14736,73 @@
         return { emotion, text: text.replace(/^[\s\u3000]+/, '') };
     }
 
-    /** 页面展示用：老对话里可能还存着标签，渲染前统一剥一次 */
+    /**
+     * 拆出清月的提问块 [[ASK]]问题||选项1||选项2[[/ASK]]（可以有多块，一次问多个问题）。
+     * 卡片块按约定「单独占一行」，只认行首的 [[ASK]]；正文里顺口提到的 [[ASK]]
+     * （比如在解释这个标记）不算卡片，不会把后面的正文吞掉，标记字样也会被清掉不露给用户。
+     * 流式阶段行首的块还没收完时先藏起来；final=true 表示回复已收完，不会再藏任何正文。
+     */
+    function parseAskTag(raw, final) {
+        const source = typeof raw === 'string' ? raw : '';
+        const asks = [];
+        const take = (block) => {
+            if (block) {
+                const parts = block.split('||').map(part => cleanAskField(part)).filter(part => part);
+                if (parts.length) {
+                    asks.push({ question: parts[0], options: parts.slice(1, 5), picked: '', selected: '', answer: '' });
+                }
+            }
+            return '';
+        };
+        let text = source;
+        // 成对的卡片块：开始标记在行首，配最近的结束标记
+        text = text.replace(/(^|\n)([ \t]*)\[\[ASK\]\]([\s\S]*?)\[\[\/ASK\]\]/gi,
+            (match, lead, indent, block) => lead + take(block));
+        if (final) {
+            // 回复已收完：没闭合的开始标记和孤立的结束标记都不算卡片，只清掉标记字样，不能吞正文
+            return { text: stripAskMarkers(text).replace(/\[\[\s*\/?\s*ASK\s*\]?\]?/gi, ' '), asks };
+        }
+        // 流式阶段：行首出现了还没闭合的 [[ASK]]（卡片正在路上），先把这块藏起来
+        text = text.replace(/(^|\n)[ \t]*\[\[ASK\]\][\s\S]*$/i, (match, lead) => lead);
+        // 正文里顺口提到的完整标记清掉，不显示原始标记
+        text = stripAskMarkers(text).replace(/\[\[\s*\/?\s*ASK\s*\]?\]?/gi, ' ');
+        // 写了一半的标记（[[ / [[A / [[ASK / [[/ASK 等）先藏起来，等收全了再决定是卡片还是正文
+        text = text.replace(/(^|\n)[ \t]*\[\[?(?:A(?:S(?:K)?)?\]?)?$/i, (match, lead) => lead);
+        text = text.replace(/\[\[(?:\/?\s*A(?:S(?:K)?)?\]?)?$/i, '');
+        return { text, asks };
+    }
+
+    /** 清掉文本里残留的提问标记（[[ASK]]、[[/ASK]] 以及全角 【ASK】 等写法），别把原始标记露给用户 */
+    function stripAskMarkers(text) {
+        return String(text == null ? '' : text)
+            .replace(/[ \t]*[\[【]{1,2}\s*\/?\s*ASK\s*[\]】]{1,2}[ \t]*/gi, ' ');
+    }
+
+    /** 提问卡片的问题/选项文本：去标记、压空白、清掉旧解析留下的前导残渣（如「）：」） */
+    function cleanAskField(value) {
+        const text = stripAskMarkers(value).replace(/\s+/g, ' ').trim();
+        return text.replace(/^[）)】\]]\s*[：:]\s*/, '').trim();
+    }
+
+    /** 历史消息清洗：旧解析会把标记残渣留在正文里（如行尾的 [[），加载时统一清掉 */
+    function cleanLegacyAiText(text) {
+        return stripAskMarkers(text)
+            .replace(/\[\[\s*\/?\s*ASK\s*\]?\]?/gi, ' ')
+            // 旧解析吞掉半截标记后留在行尾（或换行前）的双左括号残渣；行内代码里的 [[1,2]] 不动
+            .replace(/[ \t]*\[\[(?=[ \t]*(?:\r?\n|$))/g, ' ')
+            .replace(/[ \t]+([，。！？、；：,.!?;:])/g, '$1');
+    }
+
+    /** 一次剥掉情绪标签和提问块：正文照旧交给气泡，提问（可多个）单独交给卡片 */
+    function parseReplyTags(raw, final) {
+        const emo = parseEmotionTag(raw);
+        const ask = parseAskTag(emo.text, final);
+        return { emotion: emo.emotion, text: ask.text, asks: ask.asks };
+    }
+
+    /** 页面展示用：老对话里可能还存着标签，渲染前统一剥一次（按已收完处理） */
     function plainText(text) {
-        return parseEmotionTag(text).text;
+        return parseReplyTags(text, true).text;
     }
 
     /** 上下文占用常驻圆环：悬停显示「28.3% · 84.8K / 300.0K 上下文已使用」，点开可改上限 */
@@ -14182,11 +14832,12 @@
         const list = document.getElementById('chatListPanel');
         const lr = list && !list.hidden ? list.getBoundingClientRect() : null;
         if (panel) {
+            // 面板已经是左侧栏里的普通子元素，只控制显隐；位置与宽度由侧栏布局自动决定
             if (lr && lr.width > 0) {
                 panel.hidden = false;
-                panel.style.left = Math.max(10, Math.round(lr.left + 12)) + 'px';
-                panel.style.width = Math.max(150, Math.round(lr.width - 24)) + 'px';
-                panel.style.bottom = '16px';
+                panel.style.left = '';
+                panel.style.width = '';
+                panel.style.bottom = '';
                 if (chip) chip.hidden = true;
             } else {
                 panel.hidden = true;
@@ -14250,7 +14901,16 @@
             const prompt = Number(payload.prompt) || 0;
             const completion = Number(payload.completion) || 0;
             if (prompt > 0 || completion > 0) {
-                lastRoundUsage = { prompt, completion, used, at: Date.now() };
+                const reasoning = Number(payload.reasoning) || 0;
+                if (lastRoundUsage) {
+                    // 一轮回答里模型可能跳多次（工具调用），逐跳累加才是整轮真实消耗，不能只留最后一跳
+                    lastRoundUsage.prompt += prompt;
+                    lastRoundUsage.completion += completion;
+                    lastRoundUsage.used += used;
+                    lastRoundUsage.reasoning += reasoning;
+                } else {
+                    lastRoundUsage = { prompt, completion, used, reasoning, at: Date.now() };
+                }
                 renderLastRound();
             }
         }
@@ -14270,7 +14930,9 @@
         }
         row.hidden = false;
         const p = lastRoundUsage.prompt, c = lastRoundUsage.completion;
-        text.textContent = '输入 ' + fmtTokenNum(p) + ' · 输出 ' + fmtTokenNum(c);
+        const r = lastRoundUsage.reasoning || 0;
+        text.textContent = '输入 ' + fmtTokenNum(p) + ' · 输出 ' + fmtTokenNum(c)
+            + (r > 0 && r < c ? '（含思考 ' + fmtTokenNum(r) + '）' : '');
         if (note) {
             if (p >= 50000) {
                 note.textContent = '⚠️ 输入异常大';
@@ -14314,7 +14976,7 @@
     }
 
     function fmtTokenNum(n) {
-        return n >= 10000 ? (n / 1000).toFixed(1) + 'K' : String(n);
+        return n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n);
     }
 
     function renderTokenStats() {
@@ -14521,13 +15183,7 @@
         } else if (event.name === "content") {
             // 原始内容先攒起来，剥离标签后再把新增的正文塞进逐字队列
             msg.raw = (msg.raw || "") + (payload.text || "");
-            const parsed = parseEmotionTag(msg.raw);
-            if (parsed.emotion) msg.emotion = parsed.emotion;
-            const shown = msg.shown || "";
-            if (parsed.text.startsWith(shown)) {
-                msg.buffer += parsed.text.slice(shown.length);
-            }
-            msg.shown = parsed.text;
+            applyParsedContent(msg, msg.raw, false);
             if (state.stream) {
                 ensureTyper(msg);
             }
@@ -14560,7 +15216,34 @@
         } else if (event.name === "done") {
             if (msg.imgTimer) { clearInterval(msg.imgTimer); msg.imgTimer = null; }
             msg.done = true;
+            // 收尾时按完整文本再解析一次：流式阶段为等卡片结束标记而暂藏的正文里 [[ASK]] 这类内容，在这里补回
+            if (msg.raw) {
+                applyParsedContent(msg, msg.raw, true);
+                paintMessage(msg);
+            }
         }
+    }
+
+    /**
+     * 把原始回复剥离标签后的正文接进逐字队列。
+     * final=false 是流式阶段（未闭合的行首 [[ASK]] 暂藏）；final=true 是回复收完后的最终解析。
+     */
+    function applyParsedContent(msg, raw, final) {
+        const parsed = parseReplyTags(raw, final);
+        if (parsed.emotion) msg.emotion = parsed.emotion;
+        if (parsed.asks && parsed.asks.length) {
+            // 重解析出的问题：按题号保留已选/已答状态，别把用户的选择刷掉
+            const old = Array.isArray(msg.asks) ? msg.asks : [];
+            msg.asks = parsed.asks.map((a, i) => {
+                const prev = old[i];
+                return prev ? Object.assign(a, { picked: prev.picked || '', selected: prev.selected || '', answer: prev.answer || '' }) : a;
+            });
+        }
+        const shown = msg.shown || "";
+        if (parsed.text.startsWith(shown)) {
+            msg.buffer += parsed.text.slice(shown.length);
+        }
+        msg.shown = parsed.text;
     }
 
     /** 更新某条消息所属对话的阶段文字；切到别的对话时它就成了后台任务，只刷新提示条 */
@@ -14596,6 +15279,7 @@
                     message: prompt,
                     mode: requestMode,
                     thinking: state.thinking,
+                    disableThinking: !!state.noThink,
                     conversationId: conversationId || requestMode,
                     attachments: (files || []).map(item => item.id),
                     // 引用的任意文件（图片引用已并入 images 流程）
@@ -14603,7 +15287,9 @@
                     // 主模型识图模式：图片直接随对话发给主模型；视觉模型模式这里是空数组
                     images: Array.isArray(images) ? images : [],
                     // 页面上自定义的角色提示词；留空则由后端用内置的
-                    systemPrompt: (state.prompts[requestMode] || '').trim()
+                    systemPrompt: (state.prompts[requestMode] || '').trim(),
+                    // 页面上改过的看板娘名字：后端把提示词里的默认名换成它
+                    petName: petName()
                 }),
                 signal: controller.signal,
                 credentials: "include"
@@ -14752,6 +15438,7 @@
 
         const files = mode === 'work' ? state.attachments.slice() : [];
         const refs = mode === 'work' ? (state.refs || []).slice() : [];
+        const quotes = (state.quotes || []).slice();
         // 主模型识图看 dataUrl，视觉模型识图看 description
         const images = state.images.filter(item => item.status === 'done'
             && (item.mode === 'main' ? item.dataUrl : item.description));
@@ -14762,6 +15449,7 @@
             prompt,
             files,
             refs,
+            quotes,
             images,
             conversationId: convId
         };
@@ -14769,7 +15457,10 @@
         // 附件和图片都只带这一轮，发完就清掉
         state.attachments = [];
         state.refs = [];
+        state.quotes = [];
         state.attachSeq = 0;
+        renderQuoteBar();
+        refreshQuoteButtons();
         renderAttachList();
         for (const item of state.images) {
             if (item.url) URL.revokeObjectURL(item.url);
@@ -14802,6 +15493,9 @@
     function dispatchMessage(payload) {
         const { mode, prompt, files, images, conversationId } = payload;
         const refs = payload.refs || [];
+        const quotes = payload.quotes || [];
+        // 新一轮开始：「最近一轮」统计归零重开（同轮多跳的 usage 会往里累加）
+        lastRoundUsage = null;
         const conversation = (state.conversations[mode] || [])
             .find(conv => conv.id === conversationId) || activeConversation(mode);
         const messages = conversation ? conversation.messages : [];
@@ -14823,6 +15517,10 @@
                 kind: item.kind || 'binary',
                 path: item.path || '',
                 size: Number(item.size) || 0
+            })),
+            quotes: quotes.filter(q => q && q.text).map(q => ({
+                role: q.role === 'ai' ? 'ai' : 'user',
+                text: q.text
             }))
         };
         messages.push(userMsg);
@@ -14860,11 +15558,14 @@
         updateUnfinishedActions(userMsg);
         saveChats();
 
-        setBusy(convId, true, state.thinking && mode === 'work' ? "正在思考…" : "正在回答…");
+        setBusy(convId, true, state.thinking && !state.noThink && mode === 'work' ? "正在思考…" : "正在回答…");
         const chatImages = images
             .filter(item => item.mode === 'main' && item.dataUrl)
             .map(item => ({ name: item.name, dataUrl: item.dataUrl }));
-        requestAI(prompt + imageContext(images), reply, files, convId, chatImages, mode, refs);
+        const quoteBlock = quotes.length
+            ? quotes.map(q => '（引用' + (q.role === 'ai' ? '清月' : '我') + '：' + String(q.text || '').trim() + '）').join('\n') + '\n\n'
+            : '';
+        requestAI(quoteBlock + prompt + imageContext(images), reply, files, convId, chatImages, mode, refs);
     }
 
     /** 视觉模型识图模式：把已经生成好的文字描述拼进提问；主模型识图的图片走 images 字段直接发给主模型 */
@@ -15581,84 +16282,60 @@
         return next;
     }
 
-    function setupChatListResize() {
-        const splitter = document.getElementById('chatSplitter');
-        const panel = document.getElementById('chatListPanel');
-        if (!splitter || !panel) return;
-        let drag = null;
-
-        try {
-            const saved = parseFloat(localStorage.getItem(CHAT_LIST_WIDTH_KEY) || '');
-            if (Number.isFinite(saved)) applyChatListWidth(saved, false);
-        } catch (e) {
-            // 记录损坏时用默认宽度
-        }
-
-        splitter.addEventListener('pointerdown', event => {
-            event.preventDefault();
-            drag = { x: event.clientX, w: panel.getBoundingClientRect().width };
-            try {
-                splitter.setPointerCapture(event.pointerId);
-            } catch (e) {
-                // 不支持捕获时退回全局监听
-            }
-            document.body.classList.add('resizing-chat-list');
-        });
-
-        document.addEventListener('pointermove', event => {
-            if (!drag) return;
-            applyChatListWidth(drag.w + event.clientX - drag.x, false);
-        });
-
-        const endDrag = () => {
-            if (!drag) return;
-            drag = null;
-            document.body.classList.remove('resizing-chat-list');
-            applyChatListWidth(panel.getBoundingClientRect().width, true);
-        };
-        document.addEventListener('pointerup', endDrag);
-        document.addEventListener('pointercancel', endDrag);
-
-        splitter.addEventListener('dblclick', () => {
-            applyChatListWidth(CHAT_LIST_DEFAULT, true);
-        });
+    /** 拖动窗口时把位置夹在视口里：至少留 60px 露在外面，方便再拖回来 */
+    function clampAppOffset(pos, size, viewport) {
+        const keep = 60;
+        return Math.min(Math.max(pos, keep - size), viewport - keep);
     }
 
+    /** 启动时读回上次存下的窗口大小 */
     function loadAppSize() {
+        if (!appEl) return;
         try {
-            const saved = JSON.parse(localStorage.getItem(APP_SIZE_KEY) || 'null');
-            if (saved && Number.isFinite(saved.w) && Number.isFinite(saved.h)) {
-                applyAppSize(saved.w, saved.h, false);
-            }
+            const raw = localStorage.getItem(APP_SIZE_KEY);
+            if (!raw) return;
+            const size = JSON.parse(raw);
+            if (size && size.w && size.h) applyAppSize(size.w, size.h, false);
         } catch (e) {
-            // 记录损坏时用默认尺寸
+            // 忽略
         }
     }
 
+    /** 右下角手柄：拖动改窗口大小，双击恢复默认 */
     function setupAppResize() {
-        if (!appEl || !appResize) return;
+        if (!appResize || !appEl) return;
         let drag = null;
 
         appResize.addEventListener('pointerdown', event => {
-            event.preventDefault();
+            if (event.button !== 0) return;
+            if (window.innerWidth <= 640) return;
             const rect = appEl.getBoundingClientRect();
-            drag = { x: event.clientX, y: event.clientY, w: rect.width, h: rect.height };
+            drag = { sx: event.clientX, sy: event.clientY, w: rect.width, h: rect.height };
+            appResize.setPointerCapture(event.pointerId);
             document.body.classList.add('resizing');
+            event.preventDefault();
+            event.stopPropagation();
         });
 
-        document.addEventListener('pointermove', event => {
+        appResize.addEventListener('pointermove', event => {
             if (!drag) return;
-            applyAppSize(drag.w + event.clientX - drag.x, drag.h + event.clientY - drag.y, false);
+            applyAppSize(drag.w + (event.clientX - drag.sx), drag.h + (event.clientY - drag.sy), false);
         });
 
-        document.addEventListener('pointerup', () => {
+        const endDrag = event => {
             if (!drag) return;
             drag = null;
             document.body.classList.remove('resizing');
+            if (appResize.hasPointerCapture(event.pointerId)) {
+                appResize.releasePointerCapture(event.pointerId);
+            }
             const rect = appEl.getBoundingClientRect();
             applyAppSize(rect.width, rect.height, true);
-        });
+        };
+        appResize.addEventListener('pointerup', endDrag);
+        appResize.addEventListener('pointercancel', endDrag);
 
+        // 双击手柄：回到样式里的默认尺寸
         appResize.addEventListener('dblclick', () => {
             appEl.style.width = '';
             appEl.style.height = '';
@@ -15667,50 +16344,66 @@
             } catch (e) {
                 // 忽略
             }
-        });
-
-        // 浏览器窗口变小时把面板收回可视区域（没手动调过大小就不管）
-        window.addEventListener('resize', () => {
-            if (!appEl.style.width) return;
-            const rect = appEl.getBoundingClientRect();
-            applyAppSize(rect.width, rect.height, false);
+            const listPanel = document.getElementById('chatListPanel');
+            if (listPanel && listPanel.style.flexBasis) {
+                applyChatListWidth(parseFloat(listPanel.style.flexBasis) || CHAT_LIST_DEFAULT, false);
+            }
         });
     }
 
-    /* ---------------- 拖动窗口位置 ---------------- */
+    /* ---------------- 顶栏拖动整个窗口 ---------------- */
 
-    /** 拖到哪儿都要留一截在屏幕里，免得整个窗口被拖出可视区域 */
-    function clampAppOffset(value, size, viewport) {
-        const minVisible = 120;
-        return Math.round(Math.min(Math.max(value, minVisible - size), viewport - minVisible));
+    /* 判断点位是否真的落在名字文字上（而不是 h1 撑出来的空白区） */
+    function pointInPetNameText(el, x, y) {
+        if (!el) return false;
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const rects = range.getClientRects();
+            if (!rects.length) return false;
+            for (let i = 0; i < rects.length; i++) {
+                const rc = rects[i];
+                if (x >= rc.left - 6 && x <= rc.right + 6 && y >= rc.top - 6 && y <= rc.bottom + 6) return true;
+            }
+        } catch (e) { /* 取不到矩形就当作没命中 */ }
+        return false;
     }
 
     function setupAppDrag() {
-        const header = appEl && appEl.querySelector('.app-header');
-        if (!header) return;
+        const header = document.querySelector('.app-header');
+        if (!header || !appEl) return;
         let drag = null;
+        let pendingDrag = null;
 
         header.addEventListener('pointerdown', event => {
             if (event.button !== 0) return;
-            // 顶栏上的按钮和链接照旧点击，不当作拖动
-            if (event.target.closest('button, a, input, label')) return;
+            // 顶栏上的按钮、链接、头像、名字照旧点击，不当作拖动
+            if (event.target.closest('button, a, input, label, .header-avatar, [contenteditable]')) return;
+            const nameHit = event.target.closest('#petNameEl');
+            if (nameHit && pointInPetNameText(nameHit, event.clientX, event.clientY)) return;
             // 手机上窗口铺满整屏，不需要拖
             if (window.innerWidth <= 640) return;
 
             const rect = appEl.getBoundingClientRect();
-            // 第一次拖动时把页面居中的布局换成固定定位，之后跟着鼠标走
-            if (getComputedStyle(appEl).position !== 'fixed') {
-                appEl.style.position = 'fixed';
-                appEl.style.left = rect.left + 'px';
-                appEl.style.top = rect.top + 'px';
-            }
-            drag = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-            header.setPointerCapture(event.pointerId);
-            document.body.classList.add('dragging-app');
-            event.preventDefault();
+            // 只记下按下位置：真的拖动了才接管指针，否则会把头像、名字的 click 吞掉
+            pendingDrag = { x: event.clientX - rect.left, y: event.clientY - rect.top, sx: event.clientX, sy: event.clientY, rect };
         });
 
         header.addEventListener('pointermove', event => {
+            if (!drag && pendingDrag) {
+                if (Math.hypot(event.clientX - pendingDrag.sx, event.clientY - pendingDrag.sy) < 5) return;
+                // 第一次拖动时把页面居中的布局换成固定定位，之后跟着鼠标走
+                if (getComputedStyle(appEl).position !== 'fixed') {
+                    appEl.style.position = 'fixed';
+                    appEl.style.left = pendingDrag.rect.left + 'px';
+                    appEl.style.top = pendingDrag.rect.top + 'px';
+                }
+                drag = { x: pendingDrag.x, y: pendingDrag.y };
+                pendingDrag = null;
+                header.setPointerCapture(event.pointerId);
+                document.body.classList.add('dragging-app');
+                event.preventDefault();
+            }
             if (!drag) return;
             const rect = appEl.getBoundingClientRect();
             appEl.style.left = clampAppOffset(event.clientX - drag.x, rect.width, window.innerWidth) + 'px';
@@ -15718,6 +16411,7 @@
         });
 
         const endDrag = event => {
+            pendingDrag = null;
             if (!drag) return;
             drag = null;
             document.body.classList.remove('dragging-app');
@@ -15725,8 +16419,8 @@
                 header.releasePointerCapture(event.pointerId);
             }
         };
-        header.addEventListener('pointerup', endDrag);
-        header.addEventListener('pointercancel', endDrag);
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
 
         // 浏览器窗口变小后，把拖出去的部分收回可视区域
         window.addEventListener('resize', () => {
@@ -15742,6 +16436,40 @@
             appEl.style.left = clampAppOffset(rect.left, rect.width, window.innerWidth) + 'px';
             appEl.style.top = clampAppOffset(rect.top, rect.height, window.innerHeight) + 'px';
         });
+    }
+
+    /* ---------------- 左侧列表 / 聊天区之间拖动调宽 ---------------- */
+
+    function setupChatListResize() {
+        const splitter = document.getElementById('chatSplitter');
+        const panel = document.getElementById('chatListPanel');
+        if (!splitter || !panel) return;
+        let drag = null;
+
+        splitter.addEventListener('pointerdown', event => {
+            if (event.button !== 0) return;
+            drag = { sx: event.clientX, width: panel.getBoundingClientRect().width };
+            splitter.setPointerCapture(event.pointerId);
+            document.body.classList.add('resizing');
+            event.preventDefault();
+        });
+
+        splitter.addEventListener('pointermove', event => {
+            if (!drag) return;
+            applyChatListWidth(drag.width + (event.clientX - drag.sx), false);
+        });
+
+        const endDrag = event => {
+            if (!drag) return;
+            drag = null;
+            document.body.classList.remove('resizing');
+            if (splitter.hasPointerCapture(event.pointerId)) {
+                splitter.releasePointerCapture(event.pointerId);
+            }
+            applyChatListWidth(parseFloat(panel.style.flexBasis) || CHAT_LIST_DEFAULT, true);
+        };
+        splitter.addEventListener('pointerup', endDrag);
+        splitter.addEventListener('pointercancel', endDrag);
     }
 
     /* ---------------- 看板娘自由拖动 ---------------- */
@@ -17294,7 +18022,8 @@
                     mode: opts.mode || "pet",
                     scene: opts.scene || "",
                     turns: opts.turns || 0,
-                    tier: opts.tier || 0
+                    tier: opts.tier || 0,
+                    petName: petName()
                 }),
                 signal: controller.signal
             });
@@ -17857,6 +18586,12 @@
         state.thinking = thinkToggle.checked;
         saveSettings();
         renderSession();
+    });
+
+    /* 关闭思考：之后发的消息不再带思考强度，模型直接回答不带思考过程 */
+    noThinkToggle.addEventListener('change', () => {
+        state.noThink = noThinkToggle.checked;
+        saveSettings();
     });
 
     /* 工作对话朗读开关：默认关；关掉时把正在念的句子停掉 */
@@ -18616,7 +19351,7 @@
     const watchPathEl = document.getElementById('watchPath');
     const watchDropEl = document.getElementById('watchDrop');
     const watchToggleEl = document.getElementById('watchToggle');
-    const watch = { timer: null, sse: null, lastTime: -1, duration: 0, paused: false, busy: false, file: '', mode: 'page', path: '', frameNo: -1, polling: false, transcoding: false, pageTime: 0, pagePlayed: false, pageLoaded: false, pagePath: '', missing: false };
+    const watch = {         timer: null, sse: null, lastTime: -1, duration: 0, paused: false, busy: false, file: '', mode: 'page', path: '', frameNo: -1, polling: false, transcoding: false, pageTime: 0, pagePlayed: false, pageLoaded: false, pagePath: '', missing: false, nav: makeDirHistory() };
 
     /** 路径归一化：资源管理器「复制文件地址」会带一层双引号（也可能是全角引号 / 多位空白 / 多行），
      *  统一把首尾成对的引号剥掉再当路径用，免得引号被当成文件名的一部分 */
@@ -19663,6 +20398,9 @@
         watchBrowseKind = kind || 'video';
         watchFilesEl.innerHTML = '';
         watchFilesEl.hidden = false;
+        renderDirNav(watchFilesEl, watch.nav,
+            () => { watchBrowse(null, watchBrowseKind, 'back'); },
+            () => { watchBrowse(null, watchBrowseKind, 'forward'); });
         const make = (text, cls, handler) => {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -19770,17 +20508,25 @@
         watchRevealFiles();
     }
 
-    async function watchBrowse(dir, kind) {
+    async function watchBrowse(dir, kind, navMode) {
         const mode = kind || 'video';
-        const targetDir = watchCleanPath(dir);
+        const nav = navMode === 'back' || navMode === 'forward' ? navMode : 'new';
+        // 视频 / 字幕 / 字体共用这个浏览器，但历史栈互不通用：切换类别时重置
+        if (nav === 'new' && watchBrowseKind && watchBrowseKind !== mode) watch.nav.reset();
+        let target = watchCleanPath(dir);
+        if (nav === 'back') { target = watch.nav.peek('back'); if (target == null) return; }
+        else if (nav === 'forward') { target = watch.nav.peek('forward'); if (target == null) return; }
+        const before = watchBrowseDir;
         watchFilesEl.hidden = false;
         watchFilesEl.textContent = '读取中…';
         await ensureWatchBridge();
         try {
-            const res = await watchApi('/browse?kind=' + mode + '&dir=' + encodeURIComponent(targetDir || ''));
+            const res = await watchApi('/browse?kind=' + mode + '&dir=' + encodeURIComponent(target || ''));
             const data = await res.json();
             if (!data || !data.ok) throw new Error((data && data.error) || '读不了这个目录');
             watchRememberDir(data.dir);
+            if (nav === 'back' || nav === 'forward') watch.nav.commit(before, nav);
+            else if (before && before !== data.dir) watch.nav.commit(before, 'new');
             watchRenderFiles(data, mode);
         } catch (err) {
             watchFilesEl.textContent = '打不开：' + ((err && err.message) || '桥接没启动') + '（先运行 python voice/mpv_bridge.py）';
@@ -20524,7 +21270,10 @@
         try {
             watchSetState('正在查找原文件地址…');
             const dirs = [];
-            for (const d of [watchDirOf(watch.path), watchDirOf(watchPathEl.value)].concat(watchRecentDirs())) {
+            const lastPlayed = (() => { try { return localStorage.getItem(WATCH_PATH_KEY) || ''; } catch (err) { return ''; } })();
+            const seeds = [watchDirOf(watch.path), watchDirOf(watchPathEl.value), watchDirOf(lastPlayed)]
+                .concat(watchRecentDirs());
+            for (const d of seeds) {
                 if (d && !watchInDropDir(d) && dirs.indexOf(d) < 0) dirs.push(d);
             }
             const q = '/locate?name=' + encodeURIComponent(name)
@@ -20555,8 +21304,8 @@
             return;
         }
         watchPathEl.value = target;
-        if (/^https?:\/\//i.test(target) || WATCH_PAGE_DROP_RE.test(target)) watchOpenInPage(target);
-        else watchOpenMpv(target);
+        // 拖入即默认网页播放（远程链接 / 本机路径都一样，浏览器解不了的编码会自动切 /transcode 实时转码）
+        watchOpenInPage(target);
     }
 
     async function watchDropHandle(snap) {
@@ -20606,6 +21355,7 @@
         if (fromCopy) {
             localPath = await watchUploadDropFile(mainFile, folder);
             if (!localPath) return;
+            voiceNotice('没找回原文件地址，已载入临时副本播放；要播原文件可点「浏览」选择它所在的目录');
         }
         // 一起拖进来的字幕：不管视频播的是原文件还是临时副本，都把字幕落到临时目录再显式挂上去
         // （桥接按字幕文件的绝对路径解析，不要求跟视频同名、同目录——避免找回原地址后字幕被丢掉）
@@ -20629,8 +21379,8 @@
         const others = rest.length - 1 - sideSubs.length;
         if (others > 0) voiceNotice('一次只能拖一个视频，先播第 1 个：' + name);
         watchPathEl.value = localPath;
-        if (WATCH_PAGE_DROP_RE.test(name)) watchOpenInPage(localPath, 0, undefined, subHints);
-        else watchOpenMpv(localPath);
+        // 拖入即默认网页播放：浏览器解不了的编码由 <video> 的 error 处理自动切 /transcode 实时转码
+        watchOpenInPage(localPath, 0, undefined, subHints);
     }
 
     // 面板任意位置都能接：拖文件经过时出提示遮罩，松手就播
@@ -21463,7 +22213,8 @@
             }
         })(),
         playlists: musicLoadPlaylists(),
-        playlistId: (() => { try { return localStorage.getItem(MUSIC_PLAYLIST_ID_KEY) || ''; } catch (err) { return ''; } })()
+        playlistId: (() => { try { return localStorage.getItem(MUSIC_PLAYLIST_ID_KEY) || ''; } catch (err) { return ''; } })(),
+        nav: makeDirHistory()
     };
 
     function musicTip(text) {
@@ -21707,6 +22458,9 @@
         const match = name => !keyword || name.toLowerCase().includes(keyword);
         const playing = music.queue[music.index] || '';
         musicFilesEl.textContent = '';
+        renderDirNav(musicFilesEl, music.nav,
+            () => { musicBrowse(null, 'back'); },
+            () => { musicBrowse(null, 'forward'); });
         const add = (text, handler, opts) => {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -21957,14 +22711,18 @@
         }
     }
 
-    async function musicBrowse(dir) {
+    async function musicBrowse(dir, navMode) {
+        const mode = navMode === 'back' || navMode === 'forward' ? navMode : 'new';
+        let target = dir || '';
+        if (mode === 'back') { target = music.nav.peek('back'); if (target == null) return false; }
+        else if (mode === 'forward') { target = music.nav.peek('forward'); if (target == null) return false; }
         if (!(await ensureMusicBridge())) {
             musicTip('音乐服务没起来：确认后端在运行，且本机能直接运行 python');
             return false;
         }
         let data;
         try {
-            const res = await fetch(MUSIC_BRIDGE + '/browse?dir=' + encodeURIComponent(dir || ''), { cache: 'no-store' });
+            const res = await fetch(MUSIC_BRIDGE + '/browse?dir=' + encodeURIComponent(target || ''), { cache: 'no-store' });
             data = await res.json();
         } catch (err) {
             musicTip('音乐服务没连上，稍等一下再点一次');
@@ -21974,12 +22732,20 @@
             musicTip((data && data.error) || '读不了这个目录');
             return false;
         }
+        const before = music.dir;
         music.dir = data.dir;
+        // 后退/前进：来回倒栈；进新目录：记下回退栈、清空前进栈（和资源管理器一致）
+        if (mode === 'back' || mode === 'forward') music.nav.commit(before, mode);
+        else if (before && before !== data.dir) music.nav.commit(before, 'new');
         music.files = data.files || [];
         music.listing = { dir: data.dir, parent: data.parent || '', dirs: data.dirs || [], files: music.files, special: data.special || '' };
         // 记住这次浏览到的目录：下次打开面板 / 刷新页面直接回到这里
         try { localStorage.setItem(MUSIC_DIR_KEY, data.dir); } catch (err) { /* 写不了就算了 */ }
-        musicInfoEl.textContent = data.special === 'thispc' ? '此电脑' : data.dir;
+        // 「正在播放」的副标题（musicInfoEl）归播放逻辑管；只有没在播放时，才拿浏览目录当提示，
+        // 免得放着歌、只是去浏览别的目录，就把歌的文件地址顶成浏览目录。
+        if (!music.queue.length || music.index < 0 || !music.queue[music.index]) {
+            musicInfoEl.textContent = data.special === 'thispc' ? '此电脑' : data.dir;
+        }
         musicFilterEl.value = '';
         musicShowView('files');
         musicRenderBrowser();
@@ -22013,10 +22779,9 @@
             } else if (next) {
                 musicFoobarLast = Object.assign({}, musicFoobarLast, { reachable: true, state: next });
             }
-            // 操作 foobar 控件时顺手把它的窗口打开（最小化到任务栏 / 隐藏都能恢复）
-            // 网页还在播就标记本轮已接管，避免下一次换歌又把刚打开的 foobar 最小化
-            musicFoobarWindowHidden = !musicAudio.paused;
-            fetch(MUSIC_BRIDGE + '/foobar/show', { method: 'POST', cache: 'no-store' }).catch(() => {});
+            // 切歌 / 播放控制只在后台转发指令，不把 foobar2000 窗口弹出来；
+            // 清掉「已接管隐藏」标记，轮询发现 foobar 在播时也不会自动弹窗
+            musicFoobarWindowHidden = false;
             musicTip(data.via === 'beefweb'
                 ? '已通过 Beefweb 发给 foobar2000：' + cmd
                 : '已转给 foobar2000：' + cmd + '（Beefweb 没连上，读不到曲目和进度）');
@@ -22238,6 +23003,6 @@
         if (musicVolDrag === null) musicVolumeApply();
     });
     </script>
-    <script src="./live2d/autoload.js?v=153"></script>
+    <script src="./live2d/autoload.js?v=168"></script>
 </body>
 </html>

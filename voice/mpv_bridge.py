@@ -647,10 +647,14 @@ LOCATE_SKIP_DIRS = {
 }
 
 
-def locate_original_file(name, size=0, mtime_ms=0, dirs=None, budget=2.5):
+def locate_original_file(name, size=0, mtime_ms=0, dirs=None, budget=5.0):
     """拖入文件时浏览器不告诉网页真实路径，按 文件名 + 大小 + 修改时间 到最近浏览过的目录、
     用户常用目录（桌面/下载/视频/音乐/文档）里找回原文件地址。
-    找到就播原文件（原目录里的字幕、续播记录都对得上），找不到返回空串。"""
+    找到就播原文件（原目录里的字幕、续播记录都对得上），找不到返回空串。
+
+    匹配策略：文件名 + 大小是硬条件（大小是强判据，几乎不会撞车），修改时间只用来「选最优」
+    ——同一文件经不同卷/复制后 mtime 常会变，早期把它当硬过滤会导致明明在目录里也找不回，
+    只能退回临时副本。现在改成：mtime 极接近的立即返回，否则记下差异最小的候选，扫完再返回它。"""
     want = os.path.basename(str(name or '').replace('\\', '/')).strip().lower()
     if not want:
         return ''
@@ -683,7 +687,9 @@ def locate_original_file(name, size=0, mtime_ms=0, dirs=None, budget=2.5):
         seen.add(key)
         ordered.append(root)
 
-    deadline = time.time() + max(0.3, min(8.0, float(budget)))
+    deadline = time.time() + max(0.3, min(10.0, float(budget)))
+    fallback = None          # 大小对上、但 mtime 差得多的候选（最优的那个）
+    fallback_delta = None
     for root in ordered:
         if time.time() > deadline:
             break
@@ -704,14 +710,19 @@ def locate_original_file(name, size=0, mtime_ms=0, dirs=None, budget=2.5):
                                 st = entry.stat(follow_symlinks=False)
                                 if want_size > 0 and st.st_size != want_size:
                                     continue
-                                if want_mtime and abs(st.st_mtime - want_mtime) > 2.5:
-                                    continue
-                                return entry.path
+                                if not want_mtime:
+                                    return entry.path
+                                delta = abs(st.st_mtime - want_mtime)
+                                if delta <= 2.5:
+                                    return entry.path
+                                if fallback is None or delta < fallback_delta:
+                                    fallback = entry.path
+                                    fallback_delta = delta
                         except OSError:
                             continue
             except OSError:
                 continue
-    return ''
+    return fallback or ''
 
 
 def open_media(path, start=0.0):

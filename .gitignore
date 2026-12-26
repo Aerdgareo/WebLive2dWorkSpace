@@ -9,6 +9,7 @@ node_modules/
 
 # 临时文件、日志、调试产物
 .tmp/
+tmp/
 *.log
 hs_err_pid*.log
 
@@ -39,5 +40,6 @@ credentials.json
 *.7z
 *.rar
 
-# IDE 运行配置
+# IDE 运行配置 / 本机安全扫描配置
 .run/
+.security/
