@@ -366,6 +366,8 @@ ai.vision.model=qwen-vl-plus
 
 出图完成后图片保存在技能包 `runtime/comfyui-manager/outputs/` 下（ComfyUI 原生 output 目录也有一份），清月会用 `openFile` 直接打开展示。
 
+> 详细导入步骤与环境排障见 [docs/ComfyUI技能导入教程.md](docs/ComfyUI技能导入教程.md)。
+
 ---
 
 ## 十三、视频陪伴模式（看片模式）
