@@ -9,7 +9,7 @@
 const live2d_path = new URL('./', document.currentScript.src).href;
 // 资源版本号：改了 waifu-tips.js / 渲染器就要把这里加一，
 // 否则浏览器会一直用缓存里的旧脚本，页面改动看起来"没生效"
-const asset_version = '?v=150';
+const asset_version = '?v=153';
 // const live2d_path = '/dist/';
 
 // Method to encapsulate asynchronous resource loading
